@@ -63,7 +63,7 @@ export type Nav = {
 
 export const NAV_DEFAULT: Nav = {
   mostrar: true,
-  logoUrl: "/logo.svg",
+  logoUrl: "/logo.webp",
   logoAltura: 40,
   colorFondo: "#ffffff",
   colorIconos: "#000000",
@@ -281,14 +281,14 @@ function NavBar({ nav, onMenuClick }: { nav: Nav; onMenuClick?: () => void }) {
         {/* Logo centrado */}
         {nav.logoUrl ? (
           <Image
-            src={nav.logoUrl}
-            alt="Logo"
-            width={240}
-            height={80}
-            priority
-            style={{ height: nav.logoAltura || 40, width: "auto" }}
-            className="object-contain"
-          />
+  src={nav.logoUrl}
+  alt="Logo"
+  width={240}
+  height={80}
+  loading="eager"
+  style={{ height: nav.logoAltura || 40, width: "auto" }}
+  className="object-contain"
+/>
         ) : (
           <span
             className="font-bold text-lg"
@@ -417,6 +417,19 @@ function BarraEstrellas({ texto, estilos = {} }: any) {
 
 function HeroImagen({ url, alt, estilos = {}, esPrimera = false }: any) {
   if (!url) return null;
+  const usarCloudinary =
+  !esPrimera &&
+  url.startsWith("https://res.cloudinary.com/") &&
+  url.includes("/image/upload/");
+
+
+const imagenOptimizada = usarCloudinary
+  ? url.replace(
+      "/image/upload/",
+"/image/upload/c_limit,w_750/q_60/f_webp/"
+    )
+  : url;
+
 
   const wrapperStyle: React.CSSProperties = {
     paddingTop: estilos.paddingArriba
@@ -443,18 +456,20 @@ function HeroImagen({ url, alt, estilos = {}, esPrimera = false }: any) {
 
   return (
     <div style={wrapperStyle}>
-      <Image
-        src={url}
-        alt={alt || ""}
-        width={1200}
-        height={1600}
- //       sizes="100vw"
-        sizes="(max-width: 480px) 100vw, 480px"
-        className="w-full h-auto"
-        priority={esPrimera}
-        loading={esPrimera ? undefined : "lazy"}
-        fetchPriority={esPrimera ? "high" : undefined}
-      />
+
+<Image
+  src={imagenOptimizada}
+  alt={alt || ""}
+  width={1200}
+  height={1600}
+  sizes="(max-width: 480px) 100vw, 480px"
+  className="w-full h-auto"
+  priority={esPrimera}
+  loading={esPrimera ? undefined : "lazy"}
+  fetchPriority={esPrimera ? "high" : undefined}
+  unoptimized={usarCloudinary}
+/>
+
     </div>
   );
 }

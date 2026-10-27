@@ -12,11 +12,11 @@ class PedidoCreate(BaseModel):
     productoId: str
     productoNombre: str
     precio: float
-    precioBase: Optional[float] = None           # 👈 NUEVO
-    costoEnvio: Optional[float] = 0              # 👈 NUEVO
-    envioPrioritario: Optional[bool] = False     # 👈 NUEVO
-    opcionIndex: Optional[int] = Field(default=None, ge=0, le=10)  # 👈 NUEVO
-    opcionSeleccionadaTitulo: Optional[str] = "" # 👈 NUEVO
+    precioBase: Optional[float] = None          
+    costoEnvio: Optional[float] = 0              
+    envioPrioritario: Optional[bool] = False     
+    opcionIndex: Optional[int] = Field(default=None, ge=0, le=10)  
+    opcionSeleccionadaTitulo: Optional[str] = "" 
     imagen: Optional[str] = ""
     event_id: Optional[str] = None
     fbp: Optional[str] = None
@@ -24,6 +24,8 @@ class PedidoCreate(BaseModel):
     ttclid: Optional[str] = None
     anonId: Optional[str] = None
     url: Optional[str] = None
+    metaPixelId: Optional[str] = None  # 👈 ESTA ES LA LÍNEA NUEVA
+
 
     @field_validator("telefono")
     @classmethod

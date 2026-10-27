@@ -1,19 +1,13 @@
 import requests
 import time
-import os
 import hashlib
 import unicodedata
-
-META_PIXEL_ID = os.getenv("META_PIXEL_ID")
-META_ACCESS_TOKEN = os.getenv("META_ACCESS_TOKEN")
+from app.config import META_PIXELS, pixel_valido
 
 def hash_sha256(valor):
     if not valor:
         return None
-
-    return hashlib.sha256(
-        str(valor).strip().lower().encode()
-    ).hexdigest()
+    return hashlib.sha256(str(valor).strip().lower().encode()).hexdigest()
 
 def quitar_acentos(texto):
     return ''.join(
@@ -22,12 +16,14 @@ def quitar_acentos(texto):
     )
 
 def enviar_purchase_meta(pedido: dict, request_meta: dict = None):
-    url = f"https://graph.facebook.com/v23.0/{META_PIXEL_ID}/events"
+    # 1. Validamos a qué píxel va (A o B) usando la función de config.py
+    pixel_key = pixel_valido(pedido.get("metaPixelId"))
+    config = META_PIXELS[pixel_key]
+    
+    url = f"https://graph.facebook.com/v23.0/{config['pixel_id']}/events"
 
     telefono = str(pedido.get("telefono", ""))
-    telefono = ''.join(filter(str.isdigit, telefono))
-    telefono = telefono.lstrip("0")
-
+    telefono = ''.join(filter(str.isdigit, telefono)).lstrip("0")
     if not telefono.startswith("593"):
         telefono = f"593{telefono}"
 
@@ -49,10 +45,8 @@ def enviar_purchase_meta(pedido: dict, request_meta: dict = None):
 
     if primer_nombre:
         user_data["fn"] = [hash_sha256(quitar_acentos(primer_nombre))]
-
     if apellido:
         user_data["ln"] = [hash_sha256(quitar_acentos(apellido))]
-
     if ciudad:
         user_data["ct"] = [hash_sha256(ciudad)]
     if departamento:
@@ -62,13 +56,10 @@ def enviar_purchase_meta(pedido: dict, request_meta: dict = None):
 
     if pedido.get("fbp"):
         user_data["fbp"] = pedido.get("fbp")
-
     if pedido.get("fbc"):
         user_data["fbc"] = pedido.get("fbc")
-
     if request_meta and request_meta.get("ip"):
         user_data["client_ip_address"] = request_meta.get("ip")
-
     if request_meta and request_meta.get("user_agent"):
         user_data["client_user_agent"] = request_meta.get("user_agent")
 
@@ -89,16 +80,21 @@ def enviar_purchase_meta(pedido: dict, request_meta: dict = None):
                     "content_type": "product",
                 }
             }
-        ],
-        #"test_event_code": "TEST73640"
+        ]
     }
 
+    # 2. Inyectamos el test_event_code si está configurado (solo para pruebas)
+    if config["test_event_code"]:
+        payload["test_event_code"] = config["test_event_code"]
+
+    # 3. Enviamos usando el token del píxel correcto
     response = requests.post(
         url,
         json=payload,
-        params={"access_token": META_ACCESS_TOKEN},
+        params={"access_token": config["access_token"]},
         timeout=10
     )
 
-    print("META EVENT:", response.status_code, response.text)
-    print("🔍 PAYLOAD ENVIADO A META:", payload)
+    # 4. Este es el log que dirá [A] o [B]
+    print(f"✅ META [{pixel_key}] Purchase {response.status_code}: {response.text}")
+    print(f"🔍 PAYLOAD ENVIADO A META [{pixel_key}]:", payload)
