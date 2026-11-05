@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { api } from "@/lib/api";
@@ -8,7 +8,8 @@ import { api } from "@/lib/api";
 const PROMESAS = ["Envío a todo Ecuador", "Pagas al recibir"];
 
 const POR_PAGINA = 10;
-const CACHE_MS = 5 * 60 * 1000; // 5 min
+const CACHE_MS = 2 * 60 * 1000; // 2 min (solo la primera página sin búsqueda)
+const DEBOUNCE_MS = 400;
 
 type Producto = {
   id: number | string;
@@ -18,13 +19,7 @@ type Producto = {
   precioAntes?: number | string;
 };
 
-let cache: { t: number; data: Producto[] } | null = null;
-
-const normalizar = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+let cache: { t: number; items: Producto[]; next: string | null } | null = null;
 
 const usd = (valor: number | string) => {
   const n = Number(valor);
@@ -64,77 +59,103 @@ function Esqueleto() {
 
 export default function HomePage() {
   const [productos, setProductos] = useState<Producto[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [cargandoMas, setCargandoMas] = useState(false);
   const [error, setError] = useState(false);
   const [intento, setIntento] = useState(0);
   const [busqueda, setBusqueda] = useState("");
-  const [visibles, setVisibles] = useState(POR_PAGINA);
-  // 👇 1. AGREGAR ESTO
-  const [branding, setBranding] = useState<{ nombre_tienda: string; logo_url: string | null }>({
+  const reqId = useRef(0);
+
+  const [branding, setBranding] = useState<{
+    nombre_tienda: string;
+    logo_url: string | null;
+  }>({
     nombre_tienda: "Lunio Store",
     logo_url: null,
   });
 
+  // Branding (nombre y logo de la tienda)
   useEffect(() => {
     let cancel = false;
-    api.get("/config")
+    api
+      .get("/config")
       .then((res) => {
         if (!cancel && res?.data) setBranding(res.data);
       })
-      .catch(() => { /* Si falla, se queda el default */ });
-    return () => { cancel = true; };
+      .catch(() => {
+        /* Si falla, se queda el default */
+      });
+    return () => {
+      cancel = true;
+    };
   }, []);
-  // 👆 FIN DE LO NUEVO
+
+  // Carga de productos de 10 en 10 (reset = primera página, si no = "Ver más")
+  async function cargar(reset: boolean, cursor: string | null = null) {
+    const q = busqueda.trim();
+    const mine = ++reqId.current;
+
+    if (reset) {
+      setLoading(true);
+      setError(false);
+    } else {
+      setCargandoMas(true);
+    }
+
+    try {
+      const res = await api.get("/productos", {
+        params: {
+          limit: POR_PAGINA,
+          search: q || undefined,
+          start_after: cursor || undefined,
+        },
+      });
+      if (mine !== reqId.current) return; // llegó una respuesta más nueva
+
+      const items: Producto[] = res.data?.items ?? [];
+      const next: string | null = res.data?.next_cursor ?? null;
+
+      setProductos((prev) => {
+        if (reset) return items;
+        const ya = new Set(prev.map((p) => p.id));
+        return [...prev, ...items.filter((p) => !ya.has(p.id))];
+      });
+      setNextCursor(next);
+
+      if (reset && !q) cache = { t: Date.now(), items, next };
+    } catch (err: any) {
+      if (mine !== reqId.current) return;
+      console.error(err);
+      if (reset) setError(true);
+      else alert("No pudimos cargar más productos. Intenta de nuevo.");
+    } finally {
+      if (mine === reqId.current) {
+        setLoading(false);
+        setCargandoMas(false);
+      }
+    }
+  }
+
+  // Primera página: al entrar, al buscar (con debounce) y al reintentar
   useEffect(() => {
-    if (cache && Date.now() - cache.t < CACHE_MS) {
-      setProductos(cache.data);
+    const q = busqueda.trim();
+
+    if (!q && cache && Date.now() - cache.t < CACHE_MS) {
+      reqId.current++; // descarta cualquier respuesta en camino
+      setProductos(cache.items);
+      setNextCursor(cache.next);
       setLoading(false);
+      setError(false);
       return;
     }
 
-    const controller = new AbortController();
-    setLoading(true);
-    setError(false);
+    const t = setTimeout(() => cargar(true, null), q ? DEBOUNCE_MS : 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busqueda, intento]);
 
-    api
-      .get("/productos", { signal: controller.signal })
-      .then((res) => {
-        cache = { t: Date.now(), data: res.data };
-        setProductos(res.data);
-      })
-      .catch((err) => {
-        if (err?.code === "ERR_CANCELED") return;
-        console.error(err);
-        setError(true);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-
-    return () => controller.abort();
-  }, [intento]);
-
-  const q = normalizar(busqueda.trim());
-  const modoBusqueda = q.length >= 2;
-
-  const filtrados = useMemo(
-    () =>
-      modoBusqueda
-        ? productos.filter((p) => normalizar(p.nombre).includes(q))
-        : productos,
-    [productos, q, modoBusqueda],
-  );
-
-  const mostrados = filtrados.slice(0, visibles);
-  const hayMas = filtrados.length > visibles;
-  const avance = filtrados.length
-    ? Math.round((mostrados.length / filtrados.length) * 100)
-    : 0;
-
-  function cambiarBusqueda(valor: string) {
-    setBusqueda(valor);
-    setVisibles(POR_PAGINA); // cada búsqueda empieza en la primera página
-  }
+  const hayBusqueda = busqueda.trim().length > 0;
 
   return (
     <main
@@ -153,7 +174,7 @@ export default function HomePage() {
         </ul>
       </div>
 
-      {/* Header Dinámico */}
+      {/* Header dinámico */}
       <header className="sticky top-0 z-20 border-b border-neutral-200 bg-white">
         <div className="mx-auto flex h-20 max-w-6xl items-center justify-center gap-3 px-4 sm:h-24 sm:px-6">
           {branding.logo_url ? (
@@ -178,7 +199,7 @@ export default function HomePage() {
 
       <section className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          {/* Buscador (filtra en el navegador: 0 lecturas, 0 peticiones) */}
+          {/* Buscador (consulta al servidor con debounce) */}
           <div className="relative w-full sm:max-w-xs">
             <svg
               viewBox="0 0 24 24"
@@ -195,9 +216,9 @@ export default function HomePage() {
             <input
               type="search"
               value={busqueda}
-              onChange={(e) => cambiarBusqueda(e.target.value)}
+              onChange={(e) => setBusqueda(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Escape") cambiarBusqueda("");
+                if (e.key === "Escape") setBusqueda("");
               }}
               placeholder="Buscar producto"
               aria-label="Buscar producto"
@@ -205,7 +226,7 @@ export default function HomePage() {
             />
             {busqueda && (
               <button
-                onClick={() => cambiarBusqueda("")}
+                onClick={() => setBusqueda("")}
                 aria-label="Limpiar búsqueda"
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-neutral-900"
               >
@@ -236,7 +257,7 @@ export default function HomePage() {
                 Array.from({ length: 6 }).map((_, i) => <Esqueleto key={i} />)}
 
               {!loading &&
-                mostrados.map((producto, index) => {
+                productos.map((producto, index) => {
                   const antes = Number(producto.precioAntes);
                   const ahora = Number(producto.precio);
 
@@ -247,22 +268,25 @@ export default function HomePage() {
                       className="group flex flex-col focus:outline-none"
                     >
                       <div className="relative aspect-[4/5] overflow-hidden rounded-lg bg-neutral-100 group-focus-visible:ring-2 group-focus-visible:ring-neutral-900">
-                        {/* next/image: convierte a WebP, redimensiona y sirve el tamaño justo */}
-                        <Image
-                          src={producto.imagen}
-                          alt={producto.nombre}
-                          width={400}
-                          height={500}
-                          sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, 50vw"
-                          priority={index < 2}
-                          className="h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-500 group-hover:scale-105"
-                        />
+                        {producto.imagen ? (
+                          <Image
+                            src={producto.imagen}
+                            alt={producto.nombre || "Producto"}
+                            width={400}
+                            height={500}
+                            sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, 50vw"
+                            priority={index < 2}
+                            className="h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-500 group-hover:scale-105"
+                          />
+                        ) : (
+                          <div className="h-full w-full bg-neutral-200" />
+                        )}
                       </div>
 
                       <div className="flex flex-1 flex-col pt-3">
-                        <h3 className="line-clamp-2 min-h-[2.5rem] text-sm font-medium leading-snug sm:text-base">
+                        <h2 className="line-clamp-2 min-h-[2.5rem] text-sm font-medium leading-snug sm:text-base">
                           {producto.nombre}
-                        </h3>
+                        </h2>
 
                         <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
                           {antes > 0 && (
@@ -285,16 +309,16 @@ export default function HomePage() {
             </div>
 
             {/* Sin resultados */}
-            {!loading && filtrados.length === 0 && (
+            {!loading && productos.length === 0 && (
               <div className="py-16 text-center text-neutral-500">
                 <p className="mb-4">
-                  {modoBusqueda
+                  {hayBusqueda
                     ? `No encontramos “${busqueda.trim()}”.`
                     : "Aún no hay productos publicados."}
                 </p>
-                {modoBusqueda && (
+                {hayBusqueda && (
                   <button
-                    onClick={() => cambiarBusqueda("")}
+                    onClick={() => setBusqueda("")}
                     className="rounded-lg border border-neutral-900 px-6 py-2.5 font-semibold text-neutral-900 hover:bg-neutral-900 hover:text-white"
                   >
                     Ver todo el catálogo
@@ -303,29 +327,20 @@ export default function HomePage() {
               </div>
             )}
 
-            {/* Paginación */}
-            {!loading && filtrados.length > 0 && (
+            {/* Ver más (pide la siguiente página al servidor) */}
+            {!loading && productos.length > 0 && (
               <div className="mt-12 flex flex-col items-center gap-3">
                 <p className="text-sm text-neutral-600" aria-live="polite">
-                  Viste {mostrados.length} de {filtrados.length} productos
+                  Viste {productos.length} productos
                 </p>
 
-                <div
-                  className="h-0.5 w-48 overflow-hidden rounded-full bg-neutral-200"
-                  aria-hidden="true"
-                >
-                  <div
-                    className="h-full bg-neutral-900"
-                    style={{ width: `${avance}%` }}
-                  />
-                </div>
-
-                {hayMas && (
+                {nextCursor && (
                   <button
-                    onClick={() => setVisibles((n) => n + POR_PAGINA)}
-                    className="mt-2 rounded-lg border border-neutral-900 px-8 py-3 font-semibold text-neutral-900 hover:bg-neutral-900 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2"
+                    onClick={() => cargar(false, nextCursor)}
+                    disabled={cargandoMas}
+                    className="mt-2 rounded-lg border border-neutral-900 px-8 py-3 font-semibold text-neutral-900 hover:bg-neutral-900 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2 disabled:opacity-50"
                   >
-                    Ver más productos
+                    {cargandoMas ? "Cargando..." : "Ver más productos"}
                   </button>
                 )}
               </div>
