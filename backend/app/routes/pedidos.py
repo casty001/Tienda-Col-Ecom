@@ -2,6 +2,7 @@ import hashlib
 import os
 import re
 import secrets
+import unicodedata
 
 from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
@@ -35,6 +36,34 @@ from app.dependencies.auth import (
 from app.utils.blacklist import esta_en_blacklist, normalizar_telefono
 
 router = APIRouter()
+def normalizar_texto(s: str) -> str:
+    s = unicodedata.normalize("NFD", s or "")
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
+    return re.sub(r"\s+", " ", s.lower()).strip()
+
+def telefono_busqueda(s: str) -> str:
+    d = re.sub(r"\D", "", s or "")
+    if d.startswith("593"):
+        d = "0" + d[3:]
+    elif d.startswith("9"):
+        d = "0" + d
+    return d
+def generar_busqueda(nombre: str, telefono: str) -> list:
+    tokens = set()
+
+    # Nombre: prefijos de cada palabra (mínimo 2 letras): "juan" -> ju, jua, juan
+    for palabra in normalizar_texto(nombre).split():
+        for i in range(2, len(palabra) + 1):
+            tokens.add(palabra[:i])
+
+    # Teléfono: todos los fragmentos de 4+ dígitos, sin el 0 inicial
+    d = telefono_busqueda(telefono)
+    sub = d[1:] if d.startswith("0") else d
+    for i in range(len(sub)):
+        for j in range(i + 4, len(sub) + 1):
+            tokens.add(sub[i:j])
+
+    return sorted(tokens)
 ESTADOS_VALIDOS = ["pendiente", "aceptado", "guia_enviada", "entregado", "cancelado"]
 
 class ConfiguracionNotificaciones(BaseModel):
@@ -82,8 +111,10 @@ def crear_pedido(pedido: PedidoCreate, request: Request):
 
     data_firestore = {
         **data,
-        "nombreLower": (data.get("nombre") or "").lower(),
+        "nombreLower": normalizar_texto(data.get("nombre", "")),
         "telefonoNormalizado": normalizar_telefono(data.get("telefono", "")),
+        "telefonoBusqueda": telefono_busqueda(data.get("telefono", "")),
+        "busqueda": generar_busqueda(data.get("nombre", ""), data.get("telefono", "")),
     }
     data_firestore = _limpiar_none(data_firestore)
 
@@ -127,27 +158,30 @@ def buscar_pedidos(
         return {"items": [], "next_cursor": None, "has_more": False}
 
     base_query = db.collection("pedidos")
+
     solo_digitos = re.sub(r"\D", "", q)
-    es_telefono = len(solo_digitos) >= 6
+    es_telefono = len(solo_digitos) >= 4 and len(solo_digitos) >= len(q) - 3
 
-    # Definimos el campo y valor de búsqueda
     if es_telefono:
-        campo = "telefonoNormalizado"
         valor = solo_digitos
-        if len(solo_digitos) == 9 and solo_digitos.startswith("9"):
-            valor = "0" + solo_digitos
+        if valor.startswith("593"):
+            valor = valor[3:]
+        valor = valor.lstrip("0")
+        if len(valor) < 4:
+            return {"items": [], "next_cursor": None, "has_more": False}
     else:
-        campo = "nombreLower"
-        valor = q.lower()
+        palabras = normalizar_texto(q).split()
+        if not palabras or len(palabras[0]) < 2:
+            return {"items": [], "next_cursor": None, "has_more": False}
+        valor = palabras[0]
 
-    query = base_query.where(campo, ">=", valor).where(campo, "<=", valor + "\uf8ff").order_by(campo)
+    query = base_query.where("busqueda", "array_contains", valor)
 
     if cursor:
         cursor_doc = base_query.document(cursor).get()
-        if cursor_doc.exists:
-            query = query.start_after(cursor_doc)
-        else:
+        if not cursor_doc.exists:
             return {"items": [], "next_cursor": None, "has_more": False}
+        query = query.start_after(cursor_doc)
 
     docs = list(query.limit(limit + 1).stream())
     has_more = len(docs) > limit
