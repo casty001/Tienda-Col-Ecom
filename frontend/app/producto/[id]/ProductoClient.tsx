@@ -68,7 +68,7 @@ function getOrCreateAnonId(): string {
   setCookie("_anon_id", id, 90);
   return id;
 }
-const PIXEL_A = "904323315400372";
+const PIXEL_A = "1696465498763678";
 const PIXEL_B = "1828743848252644";
 
 function getPixelActual() {

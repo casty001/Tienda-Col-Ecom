@@ -50,7 +50,10 @@ export default function RootLayout({
     <html lang="es">
       <head>
         <link rel="preconnect" href="https://res.cloudinary.com" />
-        <link rel="preconnect" href="https://k6-e4e4123be8e54363900a90353991ca93.ecs.us-west-1.on.aws" />
+        <link
+          rel="preconnect"
+          href="https://k6-e4e4123be8e54363900a90353991ca93.ecs.us-west-1.on.aws"
+        />
       </head>
       <body className={poppins.className}>
         <Script id="tiktok-pixel" strategy="afterInteractive">
@@ -105,7 +108,7 @@ export default function RootLayout({
             }(window, document, 'ttq');
           `}
         </Script>
-        
+
         {/* SCRIPT BASE DE META (SOLO CARGA LA LIBRERÍA) */}
         <Script id="meta-pixel-base" strategy="afterInteractive">
           {`

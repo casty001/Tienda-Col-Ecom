@@ -43,3 +43,17 @@ class PedidoCreate(BaseModel):
                 "Digita correctamente tu numero de telefono"
             )
         return v  # guarda el valor original tal como lo mandó el usuario
+
+class PedidoDespacho(BaseModel):
+    transportadora: str = Field(min_length=2, max_length=60)
+    numeroGuia: str = Field(min_length=4, max_length=80)
+
+    @field_validator("transportadora", "numeroGuia")
+    @classmethod
+    def limpiar_dato_logistico(cls, valor: str) -> str:
+        valor = valor.strip()
+
+        if not valor:
+            raise ValueError("El campo no puede estar vacío")
+
+        return valor
