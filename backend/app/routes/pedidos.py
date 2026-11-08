@@ -1,4 +1,6 @@
+import base64
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -24,52 +26,41 @@ from app.utils.mensajes_whatsapp import (
     renderizar_plantilla,
     validar_plantilla,
 )
-from app.schemas.pedido import (
-    PedidoCreate,
-    PedidoDespacho
-)
+from app.schemas.pedido import PedidoCreate, PedidoDespacho
 
-from app.dependencies.auth import (
-    verificar_admin
-)
+from app.dependencies.auth import verificar_admin
 
 from app.utils.blacklist import esta_en_blacklist, normalizar_telefono
 
 router = APIRouter()
-def normalizar_texto(s: str) -> str:
-    s = unicodedata.normalize("NFD", s or "")
-    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
-    return re.sub(r"\s+", " ", s.lower()).strip()
 
-def telefono_busqueda(s: str) -> str:
-    d = re.sub(r"\D", "", s or "")
-    if d.startswith("593"):
-        d = "0" + d[3:]
-    elif d.startswith("9"):
-        d = "0" + d
-    return d
-def generar_busqueda(nombre: str, telefono: str) -> list:
-    tokens = set()
-
-    # Nombre: prefijos de cada palabra (mínimo 2 letras): "juan" -> ju, jua, juan
-    for palabra in normalizar_texto(nombre).split():
-        for i in range(2, len(palabra) + 1):
-            tokens.add(palabra[:i])
-
-    # Teléfono: todos los fragmentos de 4+ dígitos, sin el 0 inicial
-    d = telefono_busqueda(telefono)
-    sub = d[1:] if d.startswith("0") else d
-    for i in range(len(sub)):
-        for j in range(i + 4, len(sub) + 1):
-            tokens.add(sub[i:j])
-
-    return sorted(tokens)
 ESTADOS_VALIDOS = ["pendiente", "aceptado", "guia_enviada", "entregado", "cancelado"]
+def normalizar_nombre(texto: str) -> str:
+    texto = unicodedata.normalize("NFKD", str(texto or ""))
+
+    # Quitar tildes y otros signos diacríticos.
+    texto = "".join(
+        caracter
+        for caracter in texto
+        if not unicodedata.combining(caracter)
+    )
+
+    texto = texto.casefold()
+
+    # Eliminar apóstrofes sin separar la palabra.
+    texto = re.sub(r"['’`´]", "", texto)
+
+    # Sustituir otros signos por espacios.
+    texto = re.sub(r"[^a-z0-9\s]", " ", texto)
+
+    # Eliminar espacios duplicados.
+    return " ".join(texto.split())
 
 class ConfiguracionNotificaciones(BaseModel):
     extensionActiva: bool = False
     notificarAceptado: bool = False
     notificarGuia: bool = False
+
 
 def leer_configuracion_notificaciones(transaction=None):
     ref = db.collection("configuracion").document("whatsapp")
@@ -81,6 +72,7 @@ def leer_configuracion_notificaciones(transaction=None):
         "notificarGuia": datos.get("notificarGuia") is True,
     }
 
+
 def notificacion_permitida(config, tipo):
     if not config["extensionActiva"]:
         return False
@@ -90,6 +82,7 @@ def notificacion_permitida(config, tipo):
         return config["notificarGuia"]
     return False
 
+
 def _limpiar_none(obj):
     if isinstance(obj, dict):
         return {k: _limpiar_none(v) for k, v in obj.items() if v is not None}
@@ -97,6 +90,8 @@ def _limpiar_none(obj):
         return [_limpiar_none(v) for v in obj]
     return obj
 
+
+# ───────────────────────── CREAR PEDIDO ─────────────────────────
 @router.post("/")
 def crear_pedido(pedido: PedidoCreate, request: Request):
     data = pedido.model_dump()
@@ -109,13 +104,12 @@ def crear_pedido(pedido: PedidoCreate, request: Request):
     data["blacklisted"] = bloqueado
     data["estado"] = "cancelado" if bloqueado else "pendiente"
 
+    # Copia solo para Firestore: el tracking usa "data", que no se toca.
     data_firestore = {
-        **data,
-        "nombreLower": normalizar_texto(data.get("nombre", "")),
-        "telefonoNormalizado": normalizar_telefono(data.get("telefono", "")),
-        "telefonoBusqueda": telefono_busqueda(data.get("telefono", "")),
-        "busqueda": generar_busqueda(data.get("nombre", ""), data.get("telefono", "")),
-    }
+    **data,
+    "nombreLower": normalizar_nombre(data.get("nombre", "")),
+    "telefonoNormalizado": normalizar_telefono(data.get("telefono", "")),
+}
     data_firestore = _limpiar_none(data_firestore)
 
     ref = db.collection("pedidos").add(data_firestore)
@@ -142,103 +136,186 @@ def crear_pedido(pedido: PedidoCreate, request: Request):
         except Exception as e:
             print(f"⚠️ Error con correo: {e}")
     else:
-        print(f"🚫 Pedido {pedido_id} bloqueado por blacklist, no se envían píxeles ni correo")
+        print(
+            f"🚫 Pedido {pedido_id} bloqueado por blacklist, no se envían píxeles ni correo"
+        )
 
     return {"ok": True, "id": pedido_id, "bloqueado": bloqueado}
 
-@router.get("/buscar")
-def buscar_pedidos(
-    q: str = Query(..., min_length=2, max_length=60),
-    limit: int = Query(10, ge=1, le=30),
+
+# ───────── LISTAR Y BUSCAR: SOLO CAMPOS EXISTENTES, SIN ESCRITURAS ─────────
+# El cursor incluye campo ordenado y ID para no leer el documento del cursor.
+def _codificar_cursor(valor: str, doc_id: str) -> str:
+    raw = json.dumps([valor, doc_id], ensure_ascii=True, separators=(",", ":"))
+    return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+
+
+def _decodificar_cursor(cursor: str) -> tuple[str, str]:
+    try:
+        decoded = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
+        valor, doc_id = json.loads(decoded.decode())
+        if not isinstance(valor, str) or not isinstance(doc_id, str):
+            raise ValueError()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{6,150}", doc_id):
+            raise ValueError()
+        return valor, doc_id
+    except (ValueError, UnicodeDecodeError, TypeError, json.JSONDecodeError):
+        raise HTTPException(422, "Cursor inválido")
+
+
+def _consultar_pedidos(
+    q: str = "",
+    tipo: str = "nombre",
+    estado: str = "todos",
     cursor: Optional[str] = None,
-    user=Depends(verificar_admin),
 ):
+    consulta = db.collection("pedidos")
+    if estado != "todos":
+        if estado not in ESTADOS_VALIDOS:
+            raise HTTPException(422, "Estado inválido")
+        consulta = consulta.where("estado", "==", estado)
+
+   
     q = q.strip()
-    if not q:
-        return {"items": [], "next_cursor": None, "has_more": False}
 
-    base_query = db.collection("pedidos")
+    if q and tipo == "id":
+        if not (1 <= len(q) <= 150) or "/" in q or q in (".", ".."):
+            raise HTTPException(422, "ID de pedido inválido")
 
-    solo_digitos = re.sub(r"\D", "", q)
-    es_telefono = len(solo_digitos) >= 4 and len(solo_digitos) >= len(q) - 3
+        doc = db.collection("pedidos").document(q).get()
 
-    if es_telefono:
-        valor = solo_digitos
-        if valor.startswith("593"):
-            valor = valor[3:]
-        valor = valor.lstrip("0")
-        if len(valor) < 4:
-            return {"items": [], "next_cursor": None, "has_more": False}
+        if not doc.exists:
+            return {
+                "items": [],
+                "has_more": False,
+                "next_cursor": None,
+                "total": None,
+            }
+
+        data = doc.to_dict() or {}
+
+        if estado != "todos" and data.get("estado") != estado:
+            return {
+                "items": [],
+                "has_more": False,
+                "next_cursor": None,
+                "total": None,
+            }
+
+        return {
+            "items": [{"id": doc.id, **data}],
+            "has_more": False,
+            "next_cursor": None,
+            "total": None,
+        }
+
+    if q:
+        if tipo == "nombre":
+            prefijo = normalizar_nombre(q)
+
+            if not 3 <= len(prefijo) <= 60:
+                raise HTTPException(
+                    422, "Introduce al menos 3 caracteres de nombre"
+                )
+
+            campo = "nombreLower"
+
+        elif tipo == "telefono":
+            prefijo = re.sub(r"\D", "", q)
+
+            if not 4 <= len(prefijo) <= 18:
+                raise HTTPException(
+                    422,
+                    "Introduce entre 4 y 18 dígitos"
+                )
+
+            # Permitir buscar celulares ecuatorianos sin el 0 inicial.
+            if prefijo.startswith("9") and not prefijo.startswith("09"):
+                prefijo = "0" + prefijo
+
+            campo = "telefonoNormalizado"
+
+        else:
+            raise HTTPException(422, "Tipo de búsqueda inválido")
+
+        consulta = (
+            consulta.where(campo, ">=", prefijo)
+            .where(campo, "<", prefijo + "\uf8ff")
+            .order_by(campo, direction=firestore.Query.ASCENDING)
+        )
+
     else:
-        palabras = normalizar_texto(q).split()
-        if not palabras or len(palabras[0]) < 2:
-            return {"items": [], "next_cursor": None, "has_more": False}
-        valor = palabras[0]
+        campo = "creadoEn"
+        consulta = consulta.order_by(
+            campo, direction=firestore.Query.DESCENDING
+        )
 
-    query = base_query.where("busqueda", "array_contains", valor)
+    consulta = consulta.order_by(
+        "__name__",
+        direction=(firestore.Query.ASCENDING if q else firestore.Query.DESCENDING),
+    )
 
     if cursor:
-        cursor_doc = base_query.document(cursor).get()
-        if not cursor_doc.exists:
-            return {"items": [], "next_cursor": None, "has_more": False}
-        query = query.start_after(cursor_doc)
+        valor, doc_id = _decodificar_cursor(cursor)
+        consulta = consulta.start_after(
+            [valor, db.collection("pedidos").document(doc_id)]
+        )
 
-    docs = list(query.limit(limit + 1).stream())
-    has_more = len(docs) > limit
-    docs = docs[:limit]
+    docs = list(consulta.limit(11).stream())
+    visibles = docs[:10]
+    ultimo = visibles[-1] if visibles else None
+    return {
+        "items": [{"id": d.id, **d.to_dict()} for d in visibles],
+        "has_more": len(docs) > 10,
+        "next_cursor": (
+            _codificar_cursor((ultimo.to_dict() or {}).get(campo, ""), ultimo.id)
+            if len(docs) > 10 and ultimo
+            else None
+        ),
+        "total": None,
+    }
 
-    items = [{"id": d.id, **d.to_dict()} for d in docs]
-    next_cursor = items[-1]["id"] if (has_more and items) else None
-
-    return {"items": items, "next_cursor": next_cursor, "has_more": has_more}
 
 @router.get("/")
 def listar_pedidos(
-    limit: int = Query(10, ge=1, le=50),
-    cursor: Optional[str] = None,
+    limit: int = Query(10, ge=10, le=10),
+    cursor: Optional[str] = Query(None, max_length=400),
+    estado: str = Query("todos"),
     user=Depends(verificar_admin),
 ):
-    query = db.collection("pedidos").order_by("creadoEn", direction="DESCENDING")
+    return _consultar_pedidos(estado=estado, cursor=cursor)
 
-    if cursor:
-        query = query.start_after({"creadoEn": cursor})
 
-    docs = list(query.limit(limit + 1).stream())
-    has_more = len(docs) > limit
-    docs = docs[:limit]
-
-    items = [{"id": d.id, **d.to_dict()} for d in docs]
-    next_cursor = items[-1].get("creadoEn") if (has_more and items) else None
-
-    total = None
-    if not cursor:
-        try:
-            total = db.collection("pedidos").count().get()[0][0].value
-        except Exception as e:
-            print(f"⚠️ No se pudo contar pedidos: {e}")
-
-    return {
-        "items": items,
-        "next_cursor": next_cursor,
-        "has_more": has_more,
-        "total": total,
-    }
-
-@router.patch("/{pedido_id}/estado")
-def cambiar_estado(
-    pedido_id: str,
-    estado: str,
-    user=Depends(verificar_admin)
+@router.get("/buscar")
+def buscar_pedidos(
+    q: str = Query(..., min_length=1, max_length=150),
+    tipo: Literal["nombre", "telefono", "id"] = "nombre",
+    estado: str = Query("todos"),
+    cursor: Optional[str] = Query(None, max_length=400),
+    user=Depends(verificar_admin),
 ):
+    return _consultar_pedidos(
+        q=q.lower() if tipo == "nombre" else q, tipo=tipo, estado=estado, cursor=cursor
+    )
+
+
+# ───────────────────────── CAMBIAR ESTADO ─────────────────────────
+@router.patch("/{pedido_id}/estado")
+def cambiar_estado(pedido_id: str, estado: str, user=Depends(verificar_admin)):
     if estado not in ESTADOS_VALIDOS:
         raise HTTPException(400, "Estado inválido")
+
+    # Con las notificaciones de guía apagadas se puede pasar a "guía enviada" directo.
     if estado == "guia_enviada":
-        raise HTTPException(400, "Debes registrar la guía para despachar.")
+        config = leer_configuracion_notificaciones()
+        if notificacion_permitida(config, "guia_enviada"):
+            raise HTTPException(400, "Debes registrar la guía para despachar.")
 
     referencia = db.collection("pedidos").document(pedido_id)
     ahora = datetime.now(timezone.utc).isoformat()
 
     if estado == "aceptado":
+
         @firestore.transactional
         def aceptar(transaction):
             snap = referencia.get(transaction=transaction)
@@ -246,22 +323,34 @@ def cambiar_estado(
                 raise HTTPException(404, "Pedido no encontrado")
 
             pedido = snap.to_dict() or {}
+            config = leer_configuracion_notificaciones(transaction=transaction)
+            notifica = notificacion_permitida(config, "aceptado")
+
             anterior = pedido.get("estado")
             control = pedido.get("whatsappAceptado")
 
             if anterior == "aceptado":
                 return {"ok": True, "yaAceptado": True, "whatsappAceptado": control}
-            if anterior != "pendiente":
+
+            # La restricción solo existe para evitar mensajes duplicados por WhatsApp
+            if notifica and anterior != "pendiente":
                 raise HTTPException(409, "Solo puedes aceptar pedidos pendientes.")
 
-            if not isinstance(control, dict):
-                control = {"estado": "pendiente", "mensajeId": None, "confirmadoEn": None, "ultimoError": None}
+            cambios = {"estado": "aceptado", "actualizadoEn": ahora}
 
-            transaction.update(referencia, {
-                "estado": "aceptado",
-                "actualizadoEn": ahora,
-                "whatsappAceptado": control
-            })
+            if notifica:
+                if not isinstance(control, dict):
+                    control = {
+                        "estado": "pendiente",
+                        "mensajeId": None,
+                        "confirmadoEn": None,
+                        "ultimoError": None,
+                    }
+                cambios["whatsappAceptado"] = control
+            else:
+                control = None
+
+            transaction.update(referencia, cambios)
             return {"ok": True, "yaAceptado": False, "whatsappAceptado": control}
 
         return aceptar(db.transaction())
@@ -273,6 +362,8 @@ def cambiar_estado(
 
     return {"ok": True}
 
+
+# ───────────────────────── DESPACHO ─────────────────────────
 @router.patch("/{pedido_id}/despacho")
 def registrar_despacho(
     pedido_id: str,
@@ -291,39 +382,74 @@ def registrar_despacho(
         estado_actual = pedido.get("estado")
 
         if estado_actual == "guia_enviada":
-            if pedido.get("transportadora") == despacho.transportadora and pedido.get("numeroGuia") == despacho.numeroGuia:
-                return {"ok": True, "yaRegistrado": True, "estado": "guia_enviada", "transportadora": despacho.transportadora, "numeroGuia": despacho.numeroGuia, "whatsappGuia": pedido.get("whatsappGuia")}
+            if (
+                pedido.get("transportadora") == despacho.transportadora
+                and pedido.get("numeroGuia") == despacho.numeroGuia
+            ):
+                return {
+                    "ok": True,
+                    "yaRegistrado": True,
+                    "estado": "guia_enviada",
+                    "transportadora": despacho.transportadora,
+                    "numeroGuia": despacho.numeroGuia,
+                    "whatsappGuia": pedido.get("whatsappGuia"),
+                }
             if pedido.get("numeroGuia"):
                 raise HTTPException(409, "El pedido ya tiene una guía diferente.")
         elif estado_actual != "aceptado":
             raise HTTPException(409, "Solo puedes despachar pedidos aceptados.")
 
-        telefono = pedido.get("telefono", "").strip()
-        if not telefono:
+        config = leer_configuracion_notificaciones(transaction=transaction)
+        notifica = notificacion_permitida(config, "guia_enviada")
+
+        if notifica and not (pedido.get("telefono") or "").strip():
             raise HTTPException(400, "El pedido no tiene teléfono registrado.")
 
         ahora = (datetime.utcnow() - timedelta(hours=5)).isoformat()
-        whatsapp_guia = {"estado": "pendiente", "mensajeId": None, "confirmadoEn": None, "ultimoError": None}
+        whatsapp_guia = (
+            {
+                "estado": "pendiente",
+                "mensajeId": None,
+                "confirmadoEn": None,
+                "ultimoError": None,
+            }
+            if notifica
+            else None
+        )
 
-        transaction.update(referencia, {
+        cambios = {
             "estado": "guia_enviada",
             "transportadora": despacho.transportadora,
             "numeroGuia": despacho.numeroGuia,
             "guiaRegistradaEn": ahora,
             "actualizadoEn": ahora,
-            "whatsappGuia": whatsapp_guia,
-        })
+        }
+        if notifica:
+            cambios["whatsappGuia"] = whatsapp_guia
 
-        return {"ok": True, "yaRegistrado": False, "estado": "guia_enviada", "transportadora": despacho.transportadora, "numeroGuia": despacho.numeroGuia, "whatsappGuia": whatsapp_guia}
+        transaction.update(referencia, cambios)
+
+        return {
+            "ok": True,
+            "yaRegistrado": False,
+            "estado": "guia_enviada",
+            "transportadora": despacho.transportadora,
+            "numeroGuia": despacho.numeroGuia,
+            "whatsappGuia": whatsapp_guia,
+        }
 
     return guardar(db.transaction())
 
+
+# ───────────────────────── WHATSAPP ─────────────────────────
 class TicketWhatsApp(BaseModel):
     ticket: str = Field(min_length=40, max_length=300)
+
 
 class ResultadoWhatsApp(TicketWhatsApp):
     accion: Literal["clic_ejecutado", "requiere_revision"]
     detalle: str = Field(default="", max_length=300)
+
 
 def _telefono_ecuador(valor):
     digitos = re.sub(r"\D", "", str(valor or ""))
@@ -335,6 +461,7 @@ def _telefono_ecuador(valor):
         return digitos
     raise HTTPException(422, "El pedido no tiene un teléfono móvil ecuatoriano válido.")
 
+
 def _mensaje_guia(transportadora, guia, pedido=None):
     datos = dict(pedido or {})
     datos["transportadora"] = transportadora
@@ -342,25 +469,33 @@ def _mensaje_guia(transportadora, guia, pedido=None):
     plantilla = cargar_plantillas(db)["guia_enviada"]
     return renderizar_plantilla(plantilla, datos)
 
+
 def _separar_ticket(ticket):
     pedido_id, separador, secreto = ticket.partition(".")
-    if not separador or not re.fullmatch(r"[A-Za-z0-9_-]{6,150}", pedido_id) or not re.fullmatch(r"[A-Za-z0-9_-]{32,100}", secreto):
+    if (
+        not separador
+        or not re.fullmatch(r"[A-Za-z0-9_-]{6,150}", pedido_id)
+        or not re.fullmatch(r"[A-Za-z0-9_-]{32,100}", secreto)
+    ):
         raise HTTPException(400, "Autorización inválida.")
     digest = hashlib.sha256(secreto.encode()).hexdigest()
     ref = db.collection("pedidos").document(pedido_id)
     return ref, digest
 
+
 def _control_por_ticket(pedido, digest, estado_requerido):
     for campo in ("whatsappAceptado", "whatsappGuia"):
         control = pedido.get(campo) or {}
-        if control.get("estado") == estado_requerido and secrets.compare_digest(control.get("tokenHash") or "", digest):
+        if control.get("estado") == estado_requerido and secrets.compare_digest(
+            control.get("tokenHash") or "", digest
+        ):
             return campo, control
     raise HTTPException(409, "Autorización usada o inválida.")
 
+
 @router.post("/{pedido_id}/whatsapp/autorizar", dependencies=[Depends(verificar_admin)])
 def autorizar_whatsapp_guia(
-    pedido_id: str,
-    tipo: Literal["aceptado", "guia_enviada"] = "guia_enviada"
+    pedido_id: str, tipo: Literal["aceptado", "guia_enviada"] = "guia_enviada"
 ):
     ref = db.collection("pedidos").document(pedido_id)
     secreto = secrets.token_urlsafe(32)
@@ -373,13 +508,14 @@ def autorizar_whatsapp_guia(
         snap = ref.get(transaction=transaction)
         if not snap.exists:
             raise HTTPException(404, "Pedido no encontrado.")
-        
+
         pedido = snap.to_dict() or {}
         configuracion = leer_configuracion_notificaciones(transaction=transaction)
 
-        # CORRECCIÓN DE INDENTACIÓN AQUÍ
         if not notificacion_permitida(configuracion, tipo):
-            raise HTTPException(409, "Esta notificación está desactivada en Lunio Store.")
+            raise HTTPException(
+                409, "Esta notificación está desactivada en Lunio Store."
+            )
 
         campo = "whatsappAceptado" if tipo == "aceptado" else "whatsappGuia"
         control = pedido.get(campo) or {}
@@ -389,33 +525,49 @@ def autorizar_whatsapp_guia(
         if control.get("estado") != "pendiente":
             raise HTTPException(409, "Esta notificación ya fue reservada o intentada.")
 
-        telefono = _telefono_ecuador(pedido.get("telefonoNormalizado") or pedido.get("telefono"))
-        if tipo == "guia_enviada" and (not pedido.get("transportadora") or not pedido.get("numeroGuia")):
+        telefono = _telefono_ecuador(
+            pedido.get("telefonoNormalizado") or pedido.get("telefono")
+        )
+        if tipo == "guia_enviada" and (
+            not pedido.get("transportadora") or not pedido.get("numeroGuia")
+        ):
             raise HTTPException(422, "Faltan los datos del despacho.")
 
-        modo_general = os.getenv("LUNIO_WHATSAPP_AUTO_ALLOW_ALL", "false").lower() == "true"
+        modo_general = (
+            os.getenv("LUNIO_WHATSAPP_AUTO_ALLOW_ALL", "false").lower() == "true"
+        )
         telefono_prueba = os.getenv("LUNIO_WHATSAPP_AUTO_TEST_PHONE", "").strip()
-        
-        print("[LUNIO] Diagnóstico de autorización:", {
-            "modo_general": modo_general,
-            "numero_configurado": bool(telefono_prueba),
-            "coincide": telefono == telefono_prueba,
-            "telefono_pedido_ultimos4": telefono[-4:],
-            "telefono_prueba_ultimos4": telefono_prueba[-4:],
-        }, flush=True)
-        
-        if not modo_general and telefono != telefono_prueba:
-            raise HTTPException(403, "Modo de prueba activo: este teléfono no está autorizado.")
 
-        transaction.update(ref, {
-            f"{campo}.estado": "reservado",
-            f"{campo}.tokenHash": digest,
-            f"{campo}.venceEn": vence,
-            f"{campo}.ultimoError": None
-        })
+        print(
+            "[LUNIO] Diagnóstico de autorización:",
+            {
+                "modo_general": modo_general,
+                "numero_configurado": bool(telefono_prueba),
+                "coincide": telefono == telefono_prueba,
+                "telefono_pedido_ultimos4": telefono[-4:],
+                "telefono_prueba_ultimos4": telefono_prueba[-4:],
+            },
+            flush=True,
+        )
+
+        if not modo_general and telefono != telefono_prueba:
+            raise HTTPException(
+                403, "Modo de prueba activo: este teléfono no está autorizado."
+            )
+
+        transaction.update(
+            ref,
+            {
+                f"{campo}.estado": "reservado",
+                f"{campo}.tokenHash": digest,
+                f"{campo}.venceEn": vence,
+                f"{campo}.ultimoError": None,
+            },
+        )
 
     reservar(db.transaction())
     return {"ticket": f"{pedido_id}.{secreto}", "venceEn": vence.isoformat()}
+
 
 @router.post("/whatsapp/consumir")
 def consumir_whatsapp_guia(datos: TicketWhatsApp):
@@ -435,21 +587,32 @@ def consumir_whatsapp_guia(datos: TicketWhatsApp):
 
         if not notificacion_permitida(configuracion, estado_requerido):
             raise HTTPException(409, "El envío de WhatsApp fue desactivado.")
-        if not control.get("venceEn") or control["venceEn"] <= ahora or pedido.get("estado") != estado_requerido:
+        if (
+            not control.get("venceEn")
+            or control["venceEn"] <= ahora
+            or pedido.get("estado") != estado_requerido
+        ):
             raise HTTPException(409, "Autorización vencida o pedido inválido.")
 
-        telefono = _telefono_ecuador(pedido.get("telefonoNormalizado") or pedido.get("telefono"))
+        telefono = _telefono_ecuador(
+            pedido.get("telefonoNormalizado") or pedido.get("telefono")
+        )
 
         if campo == "whatsappAceptado":
             plantilla = cargar_plantillas(db)["aceptado"]
             mensaje = renderizar_plantilla(plantilla, pedido)
         else:
-            mensaje = _mensaje_guia(pedido["transportadora"], pedido["numeroGuia"], pedido)
+            mensaje = _mensaje_guia(
+                pedido["transportadora"], pedido["numeroGuia"], pedido
+            )
 
-        transaction.update(ref, {f"{campo}.estado": "intentando", f"{campo}.intentadoEn": ahora})
+        transaction.update(
+            ref, {f"{campo}.estado": "intentando", f"{campo}.intentadoEn": ahora}
+        )
         return {"telefono": telefono, "mensaje": mensaje}
 
     return consumir(db.transaction())
+
 
 @router.post("/whatsapp/resultado")
 def registrar_resultado_whatsapp(datos: ResultadoWhatsApp):
@@ -465,25 +628,37 @@ def registrar_resultado_whatsapp(datos: ResultadoWhatsApp):
         pedido = snap.to_dict() or {}
         campo, _control = _control_por_ticket(pedido, digest, "intentando")
 
-        transaction.update(ref, {
-            f"{campo}.estado": datos.accion,
-            f"{campo}.confirmadoEn": None,
-            f"{campo}.ultimoError": datos.detalle if datos.accion == "requiere_revision" else None,
-            f"{campo}.resultadoRegistradoEn": ahora,
-            f"{campo}.tokenHash": firestore.DELETE_FIELD,
-            f"{campo}.venceEn": firestore.DELETE_FIELD
-        })
+        transaction.update(
+            ref,
+            {
+                f"{campo}.estado": datos.accion,
+                f"{campo}.confirmadoEn": None,
+                f"{campo}.ultimoError": (
+                    datos.detalle if datos.accion == "requiere_revision" else None
+                ),
+                f"{campo}.resultadoRegistradoEn": ahora,
+                f"{campo}.tokenHash": firestore.DELETE_FIELD,
+                f"{campo}.venceEn": firestore.DELETE_FIELD,
+            },
+        )
 
     registrar(db.transaction())
     return {"ok": True, "estado": datos.accion}
 
+
+# ───────────────────────── CONFIGURACIÓN ─────────────────────────
 class ConfiguracionMensajesWhatsApp(BaseModel):
     aceptado: str = Field(min_length=10, max_length=2500)
     guia_enviada: str = Field(min_length=10, max_length=2500)
 
+
 @router.get("/configuracion/mensajes", dependencies=[Depends(verificar_admin)])
 def obtener_configuracion_mensajes():
-    return {"plantillas": cargar_plantillas(db), "predeterminadas": PLANTILLAS_POR_DEFECTO}
+    return {
+        "plantillas": cargar_plantillas(db),
+        "predeterminadas": PLANTILLAS_POR_DEFECTO,
+    }
+
 
 @router.put("/configuracion/mensajes", dependencies=[Depends(verificar_admin)])
 def guardar_configuracion_mensajes(datos: ConfiguracionMensajesWhatsApp):
@@ -493,23 +668,27 @@ def guardar_configuracion_mensajes(datos: ConfiguracionMensajesWhatsApp):
     except ValueError as error:
         raise HTTPException(422, str(error))
 
-    db.collection("configuracion").document("whatsapp").set({
-        "aceptado": aceptado,
-        "guia_enviada": guia,
-        "actualizadoEn": datetime.now(timezone.utc)
-    }, merge=True)
+    db.collection("configuracion").document("whatsapp").set(
+        {
+            "aceptado": aceptado,
+            "guia_enviada": guia,
+            "actualizadoEn": datetime.now(timezone.utc),
+        },
+        merge=True,
+    )
 
     return {"ok": True, "plantillas": {"aceptado": aceptado, "guia_enviada": guia}}
+
 
 @router.get("/configuracion/notificaciones", dependencies=[Depends(verificar_admin)])
 def obtener_configuracion_notificaciones():
     return leer_configuracion_notificaciones()
 
+
 @router.put("/configuracion/notificaciones", dependencies=[Depends(verificar_admin)])
 def actualizar_configuracion_notificaciones(datos: ConfiguracionNotificaciones):
     configuracion = datos.model_dump()
     db.collection("configuracion").document("whatsapp").set(
-        {**configuracion, "actualizadoEn": datetime.now(timezone.utc)},
-        merge=True
+        {**configuracion, "actualizadoEn": datetime.now(timezone.utc)}, merge=True
     )
     return {"ok": True, "configuracion": configuracion}

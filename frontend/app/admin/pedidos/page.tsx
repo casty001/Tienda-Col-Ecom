@@ -1,19 +1,28 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+
 import { api } from "@/lib/api";
+
 import Link from "next/link";
+
 import AdminGuard from "@/components/AdminGuard";
+
 import { signOut, onAuthStateChanged } from "firebase/auth";
+
 import { auth } from "@/lib/firebase";
+
 import { useRouter } from "next/navigation";
+
 import { generarMensajeGuia } from "@/lib/mensaje-guia";
+
 const PAGE_SIZE = 10;
-const DEBOUNCE_MS = 350;
 
 function solicitarEnvioGuia(ticket: string): Promise<{
   ok: boolean;
+
   estado?: string;
+
   error?: string;
 }> {
   return new Promise((resolve, reject) => {
@@ -21,6 +30,7 @@ function solicitarEnvioGuia(ticket: string): Promise<{
 
     const limpiar = () => {
       window.clearTimeout(timeout);
+
       window.removeEventListener("message", recibir);
     };
 
@@ -46,7 +56,9 @@ function solicitarEnvioGuia(ticket: string): Promise<{
 
       resolve({
         ok: datos.ok === true,
+
         estado: datos.estado,
+
         error: datos.error,
       });
     };
@@ -67,34 +79,48 @@ function solicitarEnvioGuia(ticket: string): Promise<{
     window.postMessage(
       {
         origen: "lunio-admin",
+
         tipo: "SOLICITAR_ENVIO_GUIA",
+
         id,
+
         ticket,
       },
+
       window.location.origin,
     );
   });
 }
 
-type PaginaCache = { items: any[]; hasMore: boolean };
 type OpcionesWhatsApp = {
   extensionActiva: boolean;
+
   notificarAceptado: boolean;
+
   notificarGuia: boolean;
 };
+
 export default function AdminPedidosPage() {
   const [pedidos, setPedidos] = useState<any[]>([]);
+
   const [authReady, setAuthReady] = useState(false);
+
   const [loading, setLoading] = useState(true);
+
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   const [pedidoDespacho, setPedidoDespacho] = useState<any | null>(null);
+
   const [mensajeAceptacion, setMensajeAceptacion] = useState<string | null>(
     null,
   );
+
   const [transportadora, setTransportadora] = useState("SERVIENTREGA");
+
   const [transportadoraOtra, setTransportadoraOtra] = useState("");
+
   const [numeroGuia, setNumeroGuia] = useState("");
+
   const [guardandoDespacho, setGuardandoDespacho] = useState(false);
 
   const [estadoWhatsApp, setEstadoWhatsApp] = useState<
@@ -106,40 +132,88 @@ export default function AdminPedidosPage() {
     | "sesion_activa"
     | "error"
   >("sin_comprobar");
+
   const [enviandoAceptadoId, setEnviandoAceptadoId] = useState<string | null>(
     null,
   );
 
   // Una sola automatización de WhatsApp a la vez.
+
   // Evita que dos pedidos naveguen simultáneamente
+
   // por la misma pestaña de WhatsApp Web.
+
   const envioWhatsAppEnCursoRef = useRef(false);
+
   const comprobacionActivaRef = useRef(false);
 
   const [pagina, setPagina] = useState(0);
+
   const [hasMore, setHasMore] = useState(false);
+
   const [total, setTotal] = useState<number | null>(null);
+
   const [paginasConocidas, setPaginasConocidas] = useState(1);
 
   // ── Búsqueda ──────────────────────────────────────────────
+
   const [busqueda, setBusqueda] = useState("");
+
   const [buscando, setBuscando] = useState(false);
+
   const [resultadosBusqueda, setResultadosBusqueda] = useState<any[] | null>(
     null,
   );
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [tipoBusqueda, setTipoBusqueda] = useState<
+    "nombre" | "telefono" | "id"
+  >("nombre");
+  // ── Copiar datos del pedido ──────────────────────────────
+  const [avisoCopiado, setAvisoCopiado] = useState<string | null>(null);
+
+  const temporizadorCopiado = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+
+  const copiarDato = async (valor: string, etiqueta: string) => {
+    try {
+      await navigator.clipboard.writeText(valor);
+
+      setAvisoCopiado(`${etiqueta} copiado`);
+
+      if (temporizadorCopiado.current) {
+        clearTimeout(temporizadorCopiado.current);
+      }
+
+      temporizadorCopiado.current = setTimeout(() => {
+        setAvisoCopiado(null);
+      }, 2000);
+    } catch (error) {
+      console.error("Error al copiar:", error);
+      setAvisoCopiado("No se pudo copiar");
+    }
+  };
+
+  const [busquedaAplicada, setBusquedaAplicada] = useState("");
+  const [tipoAplicado, setTipoAplicado] = useState<
+    "nombre" | "telefono" | "id"
+  >("nombre");
+
   const busquedaIdRef = useRef(0); // para descartar respuestas viejas
 
   const [hasMoreBusqueda, setHasMoreBusqueda] = useState(false);
+
   const [paginaBusqueda, setPaginaBusqueda] = useState(0);
+
   // cursoresBusqueda.current[i] = id del último pedido de la página i-1
+
   const cursoresBusqueda = useRef<(string | null)[]>([null]);
-  const cacheBusqueda = useRef<Map<number, { items: any[]; hasMore: boolean }>>(
-    new Map(),
-  );
+
   const [opcionesWhatsApp, setOpcionesWhatsApp] = useState<OpcionesWhatsApp>({
     extensionActiva: false,
+
     notificarAceptado: false,
+
     notificarGuia: false,
   });
 
@@ -150,29 +224,36 @@ export default function AdminPedidosPage() {
     useState(false);
 
   const [errorOpcionesWhatsApp, setErrorOpcionesWhatsApp] = useState(false);
+
   const router = useRouter();
 
   const cursors = useRef<(string | null)[]>([null]);
-  const pagesCache = useRef<Map<number, PaginaCache>>(new Map());
 
   // 1) Verifica sesión
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {
       if (!user) {
         router.replace("/login");
+
         return;
       }
+
       setAuthReady(true);
     });
+
     return () => unsub();
   }, [router]);
+
   useEffect(() => {
     if (!authReady) return;
 
     let activo = true;
 
     api
+
       .get("/pedidos/configuracion/notificaciones")
+
       .then((respuesta) => {
         if (!activo) return;
 
@@ -180,19 +261,19 @@ export default function AdminPedidosPage() {
 
         setOpcionesWhatsApp({
           extensionActiva: datos.extensionActiva === true,
+
           notificarAceptado: datos.notificarAceptado === true,
+
           notificarGuia: datos.notificarGuia === true,
         });
 
-       setErrorOpcionesWhatsApp(false);
+        setErrorOpcionesWhatsApp(false);
 
-if (
-  !datos.extensionActiva ||
-  !datos.notificarAceptado
-) {
-  setMensajeAceptacion(null);
-}
+        if (!datos.extensionActiva || !datos.notificarAceptado) {
+          setMensajeAceptacion(null);
+        }
       })
+
       .catch((error) => {
         console.error("Error cargando configuración WhatsApp:", error);
 
@@ -200,6 +281,7 @@ if (
           setErrorOpcionesWhatsApp(true);
         }
       })
+
       .finally(() => {
         if (activo) setCargandoOpcionesWhatsApp(false);
       });
@@ -208,38 +290,54 @@ if (
       activo = false;
     };
   }, [authReady]);
+
   // 2) Carga la primera página cuando hay sesión
+
   useEffect(() => {
     if (authReady) recargar();
+
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady]);
 
-  // 3) Búsqueda con debounce
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-
+  // Solo se consulta al pulsar Buscar/Enter; nunca por cada tecla.
+  function aplicarFiltros() {
     const q = busqueda.trim();
-
-    // Búsqueda nueva: se reinician cursores y caché
-    cursoresBusqueda.current = [null];
-    cacheBusqueda.current.clear();
-    busquedaIdRef.current++; // descarta respuestas en camino
-
-    if (q.length < 2) {
-      setResultadosBusqueda(null);
-      setBuscando(false);
-      setPaginaBusqueda(0);
-      setHasMoreBusqueda(false);
+    if (q && tipoBusqueda === "nombre" && q.length < 3) {
+      alert("Introduce al menos 3 caracteres del nombre.");
       return;
     }
+    if (q && tipoBusqueda === "telefono" && q.replace(/\D/g, "").length < 4) {
+      alert("Introduce al menos 4 dígitos del teléfono.");
+      return;
+    }
+    busquedaIdRef.current++;
+    cursoresBusqueda.current = [null];
+    cursors.current = [null];
+    setPaginaBusqueda(0);
+    setHasMoreBusqueda(false);
+    setResultadosBusqueda(null);
+    setBuscando(false);
+    setBusquedaAplicada(q);
+    setTipoAplicado(tipoBusqueda);
+    if (q) void buscarPagina(q, 0, tipoBusqueda);
+    else void cargarPagina(0);
+  }
 
-    debounceRef.current = setTimeout(() => buscarPagina(q, 0), DEBOUNCE_MS);
+  function limpiarFiltros() {
+    setBusqueda("");
+    setTipoBusqueda("nombre");
+    busquedaIdRef.current++;
+    cursoresBusqueda.current = [null];
+    cursors.current = [null];
+    setResultadosBusqueda(null);
+    setBusquedaAplicada("");
+    setTipoAplicado("nombre");
+    setPaginaBusqueda(0);
+    setHasMoreBusqueda(false);
+    setBuscando(false);
+    void cargarPagina(0);
+  }
 
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busqueda]);
   async function cambiarOpcionWhatsApp(campo: keyof OpcionesWhatsApp) {
     if (cargandoOpcionesWhatsApp || guardandoOpcionesWhatsApp) {
       return;
@@ -247,6 +345,7 @@ if (
 
     const nuevasOpciones = {
       ...opcionesWhatsApp,
+
       [campo]: !opcionesWhatsApp[campo],
     };
 
@@ -255,37 +354,41 @@ if (
     try {
       const respuesta = await api.put(
         "/pedidos/configuracion/notificaciones",
+
         nuevasOpciones,
       );
 
       const guardadas = respuesta.data.configuracion;
 
       setOpcionesWhatsApp(guardadas);
+
       setErrorOpcionesWhatsApp(false);
-      if (
-  !guardadas.extensionActiva ||
-  !guardadas.notificarAceptado
-) {
-  setMensajeAceptacion(null);
-}
+
+      if (!guardadas.extensionActiva || !guardadas.notificarAceptado) {
+        setMensajeAceptacion(null);
+      }
 
       if (!guardadas.extensionActiva) {
         setEstadoWhatsApp("sin_comprobar");
       }
     } catch (error) {
       console.error("Error guardando configuración:", error);
+
       alert("No se pudo guardar la configuración de WhatsApp.");
     } finally {
       setGuardandoOpcionesWhatsApp(false);
     }
   }
+
   function comprobarWhatsApp() {
     if (!authReady || comprobacionActivaRef.current) return;
 
     comprobacionActivaRef.current = true;
+
     setEstadoWhatsApp("comprobando");
 
     const id = crypto.randomUUID();
+
     let finalizado = false;
 
     function finalizar(
@@ -299,10 +402,13 @@ if (
       if (finalizado) return;
 
       finalizado = true;
+
       window.clearTimeout(timeout);
+
       window.removeEventListener("message", recibirEstado);
 
       comprobacionActivaRef.current = false;
+
       setEstadoWhatsApp(estado);
     }
 
@@ -336,21 +442,27 @@ if (
     }
 
     // Escuchar únicamente durante esta comprobación.
+
     window.addEventListener("message", recibirEstado);
 
     // Tiempo máximo de espera, no es un sondeo.
+
     const timeout = window.setTimeout(() => {
       finalizar("sin_extension");
     }, 4000);
 
     try {
       // Una única consulta local por clic.
+
       window.postMessage(
         {
           origen: "lunio-admin",
+
           tipo: "COMPROBAR_WHATSAPP",
+
           id,
         },
+
         window.location.origin,
       );
     } catch (error) {
@@ -362,43 +474,38 @@ if (
 
   async function logout() {
     await signOut(auth);
+
     router.push("/login");
   }
 
   function recargar() {
     cursors.current = [null];
-    pagesCache.current.clear();
+    cursoresBusqueda.current = [null];
     setPaginasConocidas(1);
-    cargarPagina(0, true);
+
+    if (busquedaAplicada) {
+      void buscarPagina(busquedaAplicada, 0, tipoAplicado);
+    } else {
+      void cargarPagina(0);
+    }
   }
 
-  async function cargarPagina(p: number, force = false) {
-    const cached = pagesCache.current.get(p);
-    if (!force && cached) {
-      setPedidos(cached.items);
-      setHasMore(cached.hasMore);
-      setPagina(p);
-      return;
-    }
-
+  async function cargarPagina(p: number) {
+    if (p < 0 || (p > 0 && !cursors.current[p])) return;
     setLoading(true);
     try {
-      const params: Record<string, any> = { limit: PAGE_SIZE };
+      const params: Record<string, string | number> = {
+        limit: PAGE_SIZE,
+      };
       const cur = cursors.current[p];
       if (cur) params.cursor = cur;
-
       const res = await api.get("/pedidos/", { params });
-      const { items, next_cursor, has_more, total: totalRes } = res.data;
-
-      pagesCache.current.set(p, { items, hasMore: has_more });
-      if (has_more) {
-        cursors.current[p + 1] = next_cursor;
-        setPaginasConocidas((prev) => Math.max(prev, p + 2));
-      }
-      if (totalRes !== null && totalRes !== undefined) setTotal(totalRes);
-
-      setPedidos(items);
-      setHasMore(has_more);
+      const { items, next_cursor, has_more } = res.data;
+      cursors.current[p + 1] = has_more ? next_cursor : null;
+      setPaginasConocidas(p + (has_more ? 2 : 1));
+      setTotal(null); // Sin conteo adicional a Firestore
+      setPedidos(items ?? []);
+      setHasMore(Boolean(has_more));
       setPagina(p);
     } catch (error: any) {
       console.error(error);
@@ -406,38 +513,30 @@ if (
         router.replace("/login");
         return;
       }
-      alert("Error cargando pedidos");
+      alert(error.response?.data?.detail || "Error cargando pedidos");
     } finally {
       setLoading(false);
     }
   }
 
-  async function buscarPagina(q: string, p: number) {
-    // Página ya vista: se muestra desde memoria, 0 lecturas
-    const cached = cacheBusqueda.current.get(p);
-    if (cached) {
-      setResultadosBusqueda(cached.items);
-      setHasMoreBusqueda(cached.hasMore);
-      setPaginaBusqueda(p);
-      return;
-    }
-
+  async function buscarPagina(
+    q: string,
+    p: number,
+    tipo: "nombre" | "telefono" | "id" = tipoAplicado,
+  ) {
+    if (p < 0 || (p > 0 && !cursoresBusqueda.current[p])) return;
     const id = ++busquedaIdRef.current;
     setBuscando(true);
     try {
-      const params: Record<string, any> = { q, limit: PAGE_SIZE };
+      const params: Record<string, string> = { q, tipo };
       const cur = cursoresBusqueda.current[p];
       if (cur) params.cursor = cur;
-
       const res = await api.get("/pedidos/buscar", { params });
-      if (id !== busquedaIdRef.current) return; // respuesta vieja, se ignora
-
+      if (id !== busquedaIdRef.current) return;
       const { items, next_cursor, has_more } = res.data;
-      cacheBusqueda.current.set(p, { items, hasMore: has_more });
-      if (has_more) cursoresBusqueda.current[p + 1] = next_cursor;
-
+      cursoresBusqueda.current[p + 1] = has_more ? next_cursor : null;
       setResultadosBusqueda(items ?? []);
-      setHasMoreBusqueda(has_more);
+      setHasMoreBusqueda(Boolean(has_more));
       setPaginaBusqueda(p);
     } catch (error: any) {
       if (id !== busquedaIdRef.current) return;
@@ -446,11 +545,12 @@ if (
         router.replace("/login");
         return;
       }
-      if (p === 0) setResultadosBusqueda([]);
+      alert(error.response?.data?.detail || "Error buscando pedidos");
     } finally {
       if (id === busquedaIdRef.current) setBuscando(false);
     }
   }
+
   async function prepararMensajeAceptacion(pedido: any) {
     const respuesta = await api.get("/pedidos/configuracion/mensajes");
 
@@ -462,13 +562,17 @@ if (
 
     const variables: Record<string, string> = {
       nombre: String(pedido.nombre || "cliente").trim(),
+
       producto: String(pedido.productoNombre || "producto").trim(),
+
       transportadora: String(pedido.transportadora || ""),
+
       guia: String(pedido.numeroGuia || ""),
     };
 
     return plantilla.replace(
       /\{(nombre|producto|transportadora|guia)\}/g,
+
       (_coincidencia: string, variable: string) => variables[variable] ?? "",
     );
   }
@@ -479,8 +583,10 @@ if (
         p.id === id
           ? {
               ...p,
+
               whatsappAceptado: {
                 ...(p.whatsappAceptado || {}),
+
                 estado,
               },
             }
@@ -490,9 +596,6 @@ if (
     setPedidos((prev) => actualizar(prev));
 
     setResultadosBusqueda((prev) => (prev ? actualizar(prev) : null));
-
-    pagesCache.current.clear();
-    cacheBusqueda.current.clear();
   }
 
   async function enviarMensajeAceptado(id: string) {
@@ -502,20 +605,27 @@ if (
     ) {
       return;
     }
+
     // Respetar la comprobación manual.
+
     if (estadoWhatsApp !== "sesion_activa") {
       alert("Primero pulsa Comprobar y conecta WhatsApp.");
+
       return;
     }
 
     // WhatsApp Web utiliza una sola pestaña.
+
     // Nunca iniciar dos envíos simultáneamente.
+
     if (envioWhatsAppEnCursoRef.current) return;
 
     envioWhatsAppEnCursoRef.current = true;
+
     setEnviandoAceptadoId(id);
 
     let autorizado = false;
+
     try {
       const autorizacion = await api.post(
         `/pedidos/${id}/whatsapp/autorizar?tipo=aceptado`,
@@ -526,7 +636,9 @@ if (
       actualizarWhatsAppAceptadoLocal(id, "reservado");
 
       // Reutilizamos el puente existente de la extensión.
+
       // El backend identifica el tipo mediante el ticket.
+
       const resultado = await solicitarEnvioGuia(autorizacion.data.ticket);
 
       const estado =
@@ -565,6 +677,7 @@ if (
       );
     } finally {
       envioWhatsAppEnCursoRef.current = false;
+
       setEnviandoAceptadoId(null);
     }
   }
@@ -573,13 +686,22 @@ if (
     if (updatingId) return;
 
     const pedido = listaActual.find((p) => p.id === id);
+
     if (!pedido) return;
 
-    if (estado === "guia_enviada") {
+    if (
+      estado === "guia_enviada" &&
+      opcionesWhatsApp.extensionActiva &&
+      opcionesWhatsApp.notificarGuia
+    ) {
       setPedidoDespacho(pedido);
+
       setTransportadora("SERVIENTREGA");
+
       setTransportadoraOtra("");
+
       setNumeroGuia("");
+
       return;
     }
 
@@ -599,7 +721,9 @@ if (
 
           return {
             ...p,
+
             estado,
+
             ...(estado === "aceptado"
               ? {
                   whatsappAceptado: respuesta.data.whatsappAceptado,
@@ -608,35 +732,9 @@ if (
           };
         });
 
-      setPedidos((prev) => {
-        const nuevos = actualizar(prev);
-        const c = pagesCache.current.get(pagina);
+      setPedidos((prev) => actualizar(prev));
 
-        if (c) {
-          pagesCache.current.set(pagina, {
-            ...c,
-            items: nuevos,
-          });
-        }
-
-        return nuevos;
-      });
-
-      setResultadosBusqueda((prev) => {
-        if (!prev) return prev;
-
-        const nuevos = actualizar(prev);
-        const c = cacheBusqueda.current.get(paginaBusqueda);
-
-        if (c) {
-          cacheBusqueda.current.set(paginaBusqueda, {
-            ...c,
-            items: nuevos,
-          });
-        }
-
-        return nuevos;
-      });
+      setResultadosBusqueda((prev) => (prev ? actualizar(prev) : null));
 
       if (
         opcionesWhatsApp.extensionActiva &&
@@ -645,6 +743,7 @@ if (
         respuesta.data.yaAceptado === false
       ) {
         // Mostrar la plantilla personalizada del cliente.
+
         try {
           const mensaje = await prepararMensajeAceptacion(pedido);
 
@@ -659,7 +758,9 @@ if (
         }
 
         // El envío es automático SOLO si antes
+
         // se comprobó manualmente WhatsApp.
+
         if (
           estadoWhatsApp === "sesion_activa" &&
           respuesta.data.whatsappAceptado?.estado === "pendiente"
@@ -681,8 +782,10 @@ if (
 
   async function guardarDespacho() {
     if (!pedidoDespacho || guardandoDespacho) return;
+
     console.log("🚀 [LUNIO] Iniciando despacho:", {
       estadoWhatsApp,
+
       pedidoId: pedidoDespacho.id,
     });
 
@@ -693,6 +796,7 @@ if (
 
     if (!nombreTransportadora || guia.length < 4) {
       alert("Completa correctamente la transportadora y el número de guía.");
+
       return;
     }
 
@@ -701,29 +805,32 @@ if (
     try {
       const res = await api.patch(`/pedidos/${pedidoDespacho.id}/despacho`, {
         transportadora: nombreTransportadora,
+
         numeroGuia: guia,
       });
 
       const datosActualizados = {
         estado: res.data.estado,
+
         transportadora: res.data.transportadora,
+
         numeroGuia: res.data.numeroGuia,
+
         whatsappGuia: res.data.whatsappGuia,
       };
 
       const mensajeWhatsApp = generarMensajeGuia(
         res.data.transportadora,
+
         res.data.numeroGuia,
       );
-
-      // Se guarda el mensaje para la integración de envío.
-      // No se dispara todavía un WhatsApp real.
       console.log("Guía preparada para notificación:", {
         pedidoId: pedidoDespacho.id,
+
         mensajePreparado: Boolean(mensajeWhatsApp),
+
         estado: res.data.whatsappGuia?.estado,
       });
-
       const actualizar = (items: any[]) =>
         items.map((p) =>
           p.id === pedidoDespacho.id ? { ...p, ...datosActualizados } : p,
@@ -736,68 +843,92 @@ if (
       );
 
       // Los resultados anteriores ya no contienen el estado actualizado.
-      pagesCache.current.clear();
-      cacheBusqueda.current.clear();
 
       setPedidoDespacho(null);
+
       console.log("🚚 [LUNIO] Despacho guardado:", {
         pedidoId: pedidoDespacho.id,
+
         estadoWhatsApp,
+
         estadoPedido: res.data.estado,
+
         whatsappGuia: res.data.whatsappGuia,
       });
 
       console.log(
         "📲 [LUNIO] ¿Puede iniciar notificación?",
+
         estadoWhatsApp === "sesion_activa",
       );
+
       // La guía ya está guardada en Firestore.
+
       // Si WhatsApp falla, NO repetimos el PATCH del despacho.
+
       console.log("🔍 [LUNIO] Diagnóstico de despacho:", {
         estadoWhatsApp,
+
         pedidoId: pedidoDespacho.id,
+
         transportadora: res.data.transportadora,
+
         numeroGuia: res.data.numeroGuia,
+
         whatsappGuia: res.data.whatsappGuia,
       });
+
       console.log("📲 [LUNIO] Antes de enviar WhatsApp:", {
         estadoWhatsApp,
+
         pedidoId: pedidoDespacho.id,
+
         estadoGuia: res.data.whatsappGuia?.estado,
       });
+
       console.log("📲 [LUNIO] Estado al guardar despacho:", {
         estadoWhatsApp,
+
         pedidoId: pedidoDespacho.id,
+
         estadoGuia: res.data.whatsappGuia?.estado,
       });
+
       // La guía ya fue registrada en Firestore.
+
       // Si la notificación está desactivada, terminamos aquí.
+
       if (
         !opcionesWhatsApp.extensionActiva ||
         !opcionesWhatsApp.notificarGuia
       ) {
         return;
       }
+
       if (estadoWhatsApp !== "sesion_activa") {
         alert(
           "Guía registrada correctamente.\n\n" +
             "WhatsApp no está disponible. " +
             "No se intentó enviar el mensaje.",
         );
+
         return;
       }
 
       // Evitar que una guía interrumpa un envío de aceptación.
+
       if (envioWhatsAppEnCursoRef.current) {
         alert(
           "✅ Guía registrada correctamente.\n\n" +
             "Otra notificación de WhatsApp está en proceso.\n" +
             "El mensaje de guía quedó pendiente.",
         );
+
         return;
       }
 
       // Reservar el uso de la extensión.
+
       envioWhatsAppEnCursoRef.current = true;
 
       try {
@@ -806,9 +937,11 @@ if (
         const autorizacion = await api.post(
           `/pedidos/${pedidoDespacho.id}/whatsapp/autorizar`,
         );
+
         console.log("✅ [LUNIO] Autorización recibida:", {
           autorizada: Boolean(autorizacion.data.ticket),
         });
+
         const resultado = await solicitarEnvioGuia(autorizacion.data.ticket);
 
         if (resultado.ok && resultado.estado === "clic_ejecutado") {
@@ -857,20 +990,28 @@ if (
 
   const ESTADOS: Record<string, { label: string; style: string }> = {
     pendiente: { label: "⏳ Pendiente", style: "bg-yellow-600" },
+
     aceptado: { label: "✓ Aceptado", style: "bg-green-600" },
+
     guia_enviada: { label: "🚚 Guía enviada", style: "bg-blue-600" },
+
     entregado: { label: "📦 Entregado", style: "bg-emerald-700" },
+
     cancelado: { label: "✗ Cancelado", style: "bg-red-600" },
   };
 
   const getEstado = (estado: string) => ESTADOS[estado] ?? ESTADOS.pendiente;
 
   const inicio = pagina * PAGE_SIZE + 1;
+
   const fin = pagina * PAGE_SIZE + pedidos.length;
 
   // Modo búsqueda activo cuando hay 2+ caracteres
-  const modoBusqueda = busqueda.trim().length >= 2;
+
+  const modoBusqueda = busquedaAplicada.length > 0;
+
   const listaActual = modoBusqueda ? (resultadosBusqueda ?? []) : pedidos;
+
   const mostrandoLoading = modoBusqueda ? buscando : loading;
 
   if (!authReady) {
@@ -883,65 +1024,67 @@ if (
       </main>
     );
   }
-
+  {
+    /* Notificación flotante de copiado */
+  }
   return (
     <AdminGuard>
       {mensajeAceptacion !== null &&
-  opcionesWhatsApp.extensionActiva &&
-  opcionesWhatsApp.notificarAceptado && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="titulo-mensaje-aceptacion"
-            className="w-full max-w-lg rounded-2xl bg-gray-800 p-5 text-white shadow-2xl"
-          >
-            <h2
-              id="titulo-mensaje-aceptacion"
-              className="mb-2 text-xl font-bold"
+        opcionesWhatsApp.extensionActiva &&
+        opcionesWhatsApp.notificarAceptado && (
+          <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 p-4">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="titulo-mensaje-aceptacion"
+              className="w-full max-w-lg rounded-2xl bg-gray-800 p-5 text-white shadow-2xl"
             >
-              ✅ Pedido aceptado
-            </h2>
+              <h2
+                id="titulo-mensaje-aceptacion"
+                className="mb-2 text-xl font-bold"
+              >
+                ✅ Pedido aceptado
+              </h2>
 
-            <p className="mb-4 text-sm text-gray-400">
-              Mensaje configurado para este cliente.
-            </p>
+              <p className="mb-4 text-sm text-gray-400">
+                Mensaje configurado para este cliente.
+              </p>
 
-            <div className="rounded-xl bg-[#0b141a] p-4">
-              <div className="ml-auto rounded-xl bg-[#005c4b] p-4">
-                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
-                  {mensajeAceptacion}
-                </p>
+              <div className="rounded-xl bg-[#0b141a] p-4">
+                <div className="ml-auto rounded-xl bg-[#005c4b] p-4">
+                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+                    {mensajeAceptacion}
+                  </p>
+                </div>
+              </div>
+
+              <p className="mt-3 text-xs text-amber-300">
+                Vista previa del mensaje configurado. Verifica el estado real
+                del envío en WhatsApp y Firestore.{" "}
+              </p>
+
+              <div className="mt-5 flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setMensajeAceptacion(null)}
+                  className="flex-1 rounded-lg bg-gray-600 px-4 py-3"
+                >
+                  Cerrar
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(mensajeAceptacion);
+                  }}
+                  className="flex-1 rounded-lg bg-blue-600 px-4 py-3 font-medium"
+                >
+                  📋 Copiar mensaje
+                </button>
               </div>
             </div>
-
-            <p className="mt-3 text-xs text-amber-300">
-              Vista previa del mensaje configurado. Verifica el estado real del
-              envío en WhatsApp y Firestore.{" "}
-            </p>
-
-            <div className="mt-5 flex gap-3">
-              <button
-                type="button"
-                onClick={() => setMensajeAceptacion(null)}
-                className="flex-1 rounded-lg bg-gray-600 px-4 py-3"
-              >
-                Cerrar
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  void navigator.clipboard.writeText(mensajeAceptacion);
-                }}
-                className="flex-1 rounded-lg bg-blue-600 px-4 py-3 font-medium"
-              >
-                📋 Copiar mensaje
-              </button>
-            </div>
           </div>
-        </div>
-      )}
+        )}
 
       {pedidoDespacho && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4">
@@ -949,7 +1092,7 @@ if (
             role="dialog"
             aria-modal="true"
             aria-labelledby="titulo-despacho"
-            className="w-full max-w-md rounded-2xl bg-gray-800 p-6 text-white shadow-2xl"
+            className="w-full max-w-md rounded-2xl bg-gray-800 p-4 text-white shadow-2xl"
           >
             <h2 id="titulo-despacho" className="mb-2 text-xl font-bold">
               🚚 Registrar guía de envío
@@ -957,6 +1100,7 @@ if (
 
             <p className="mb-5 text-sm text-gray-400">
               {pedidoDespacho.nombre}
+
               <span className="block">{pedidoDespacho.telefono}</span>
             </p>
 
@@ -969,8 +1113,11 @@ if (
               className="mb-4 w-full rounded-lg border border-gray-600 bg-gray-700 p-3"
             >
               <option value="SERVIENTREGA">Servientrega</option>
+
               <option value="GINTRACOM">Gintracom</option>
+
               <option value="VELOCES">Veloces</option>
+
               <option value="LAARCOURIER">LaarCourier</option>
             </select>
 
@@ -998,10 +1145,13 @@ if (
               className="mb-4 w-full rounded-lg border border-gray-600 bg-gray-700 p-3"
             />
 
-            <p className="mb-5 text-xs text-gray-400">
-              La guía se asociará al teléfono del cliente. La notificación de
-              WhatsApp quedará pendiente hasta conectar el sistema de envío.
-            </p>
+            {opcionesWhatsApp.extensionActiva &&
+              opcionesWhatsApp.notificarGuia && (
+                <p className="mb-5 text-xs text-gray-400">
+                  La guía se asociará al teléfono del cliente y se enviará por
+                  WhatsApp si está conectado.
+                </p>
+              )}
 
             <div className="flex gap-3">
               <button
@@ -1031,12 +1181,14 @@ if (
       )}
 
       <main className="min-h-screen bg-gray-900">
-        <div className="max-w-7xl mx-auto px-4 py-6">
+        <div className="w-full max-w-none mx-auto px-4 xl:px-6 2xl:px-8 py-4">
           {/* Header */}
-          <div className="bg-gray-800 rounded-xl p-4 mb-6">
+
+          <div className="bg-gray-800 rounded-xl p-3 mb-4">
             <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-3">
               <div className="flex items-center gap-3">
                 <h1 className="text-2xl font-bold text-white">📦 Pedidos</h1>
+
                 <span className="bg-blue-500/20 text-blue-400 text-xs px-3 py-1 rounded-full border border-blue-500/30">
                   🇪🇨 Ecuador
                 </span>
@@ -1064,18 +1216,21 @@ if (
                 >
                   🚫 Blacklist
                 </Link>
+
                 <Link
                   href="/admin/mensajes"
                   className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-sm transition-colors text-center"
                 >
                   💬 Mensajes
                 </Link>
+
                 <Link
-  href="/admin/config"
-  className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-sm transition-colors text-center"
->
-  ⚙️ Config
-</Link>
+                  href="/admin/config"
+                  className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-sm transition-colors text-center"
+                >
+                  ⚙️ Config
+                </Link>
+
                 <Link
                   href="/admin/productos"
                   className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-sm transition-colors text-center"
@@ -1092,7 +1247,7 @@ if (
               </div>
             </div>
 
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-700 bg-gray-800 px-4 py-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-700 bg-gray-800 px-3 py-2">
               <div>
                 <p className="text-sm font-semibold text-white">
                   💬 WhatsApp Business
@@ -1104,6 +1259,7 @@ if (
 
                   {estadoWhatsApp === "sin_extension" &&
                     "⚠️ La extensión no respondió · Revisa Navegador"}
+
                   {estadoWhatsApp === "sin_pestana" &&
                     "Extensión detectada · Abre WhatsApp Web"}
 
@@ -1125,11 +1281,11 @@ if (
                 type="button"
                 onClick={comprobarWhatsApp}
                 disabled={
-  !authReady ||
-  !opcionesWhatsApp.extensionActiva ||
-  cargandoOpcionesWhatsApp ||
-  estadoWhatsApp === "comprobando"
-}
+                  !authReady ||
+                  !opcionesWhatsApp.extensionActiva ||
+                  cargandoOpcionesWhatsApp ||
+                  estadoWhatsApp === "comprobando"
+                }
                 className="rounded-lg bg-gray-700 px-3 py-2 text-xs font-medium text-white hover:bg-gray-600 disabled:opacity-50"
               >
                 {estadoWhatsApp === "comprobando"
@@ -1137,8 +1293,9 @@ if (
                   : "🔄 Comprobar"}
               </button>
             </div>
-            <div className="mb-4 rounded-xl border border-gray-700 bg-gray-800 p-4 text-white">
-              <h2 className="mb-3 text-sm font-semibold">
+
+            <div className="mb-2 rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-white">
+              <h2 className="mb-1 text-sm font-semibold">
                 ⚙️ Configuración de notificaciones
               </h2>
 
@@ -1152,7 +1309,9 @@ if (
               {(
                 [
                   ["extensionActiva", "Extensión de WhatsApp"],
+
                   ["notificarAceptado", "Notificar pedidos aceptados"],
+
                   ["notificarGuia", "Notificar guías de envío"],
                 ] as [keyof OpcionesWhatsApp, string][]
               ).map(([campo, etiqueta]) => (
@@ -1179,74 +1338,75 @@ if (
                   </button>
                 </div>
               ))}
-
-              <p className="mt-3 text-xs text-gray-400">
-                Desactivar la extensión no impide aceptar, cancelar, entregar ni
-                despachar pedidos.
-              </p>
             </div>
-            {/* Buscador */}
-            <div className="bg-gray-800 rounded-xl p-4 mb-6">
-              <div className="flex flex-col md:flex-row md:items-center gap-3">
-                <div className="relative flex-1">
-                  <input
-                    type="text"
-                    value={busqueda}
-                    onChange={(e) => setBusqueda(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape") setBusqueda("");
-                    }}
-                    placeholder="🔍 Buscar por nombre o teléfono..."
-                    className="w-full px-4 py-2 pr-10 bg-gray-700 hover:bg-gray-600/70 focus:bg-gray-700 text-white placeholder-gray-400 text-sm rounded-lg border border-gray-600 focus:border-blue-500 focus:outline-none transition-colors"
-                  />
-                  <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                    {buscando ? (
-                      <span className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-                    ) : (
-                      busqueda && (
-                        <button
-                          onClick={() => setBusqueda("")}
-                          className="text-gray-400 hover:text-white text-sm"
-                          aria-label="Limpiar búsqueda"
-                        >
-                          ✕
-                        </button>
-                      )
-                    )}
-                  </div>
-                </div>
 
-                {modoBusqueda && resultadosBusqueda !== null && !buscando && (
-                  <div className="flex items-center gap-3 text-sm text-gray-400 whitespace-nowrap">
-                    <span>
-                      {resultadosBusqueda.length === 0
-                        ? "Sin resultados"
-                        : `${resultadosBusqueda.length} en esta página`}
-                    </span>
-                    <button
-                      onClick={() => setBusqueda("")}
-                      className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-sm transition-colors"
-                    >
-                      ← Volver a la lista
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
+            {/* Buscador sin caché y sin consultas al escribir */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                aplicarFiltros();
+              }}
+              className="bg-gray-800 rounded-xl p-4 mb-6 flex flex-wrap items-end gap-3"
+            >
+              <label className="text-sm text-gray-200 flex flex-col gap-1">
+                Buscar por
+                <select
+                  value={tipoBusqueda}
+                  onChange={(e) =>
+                    setTipoBusqueda(
+                      e.target.value as "nombre" | "telefono" | "id",
+                    )
+                  }
+                  className="bg-gray-700 rounded-lg px-3 py-2 border border-gray-600"
+                >
+                  <option value="nombre">Nombre</option>
+                  <option value="telefono">Teléfono</option>
+                  <option value="id">ID</option>
+                </select>
+              </label>
+              <label className="text-sm text-gray-200 flex-1 min-w-[200px] flex flex-col gap-1">
+                <input
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  placeholder={
+                    tipoBusqueda === "nombre"
+                      ? "Nombre Cliente"
+                      : tipoBusqueda === "telefono"
+                        ? "Telefono"
+                        : "ID"
+                  }
+                  className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg border border-gray-600"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={buscando || loading}
+                className="px-4 py-2 rounded-lg bg-blue-600 text-white disabled:opacity-50"
+              >
+                Buscar
+              </button>
+              <button
+                type="button"
+                onClick={limpiarFiltros}
+                className="px-4 py-2 rounded-lg bg-gray-700 text-white"
+              >
+                Limpiar
+              </button>
+            </form>
           </div>
-
           {/* Tabla */}
           <div className="bg-gray-800 rounded-xl overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+            <div className="w-full overflow-x-auto">
+              <table className="w-full min-w-[1250px] table-auto text-[13px]">
                 <thead>
                   <tr className="bg-gray-700 border-b border-gray-600">
                     {[
+                      "🆔 ID",
                       "🛍️ Producto",
                       "📅 Fecha",
                       "👤 Cliente",
                       "🏠 Dirección",
-                      "📍 Departamento",
+                      "📍 Provincia",
                       "🏙️ Ciudad",
                       "💰 Precio",
                       "📊 Estado",
@@ -1261,14 +1421,16 @@ if (
                     ))}
                   </tr>
                 </thead>
+
                 <tbody>
                   {mostrandoLoading ? (
                     <tr>
                       <td
-                        colSpan={9}
+                        colSpan={10}
                         className="text-center py-12 text-gray-400"
                       >
                         <div className="inline-block w-6 h-6 border-4 border-white/30 border-t-white rounded-full animate-spin mb-2"></div>
+
                         <p>
                           {modoBusqueda ? "Buscando..." : "Cargando pedidos..."}
                         </p>
@@ -1280,45 +1442,194 @@ if (
                         key={pedido.id}
                         className="border-b border-gray-700 hover:bg-gray-700/50"
                       >
+                        <td className="p-3">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void copiarDato(String(pedido.id), "ID")
+                            }
+                            title={`Copiar ID: ${pedido.id}`}
+                            className="group flex items-center gap-2 text-left text-xs text-purple-300 hover:text-purple-200 transition-colors"
+                          >
+                            <span className="max-w-[115px] truncate font-mono">
+                              {pedido.id}
+                            </span>
+
+                            <span className="opacity-50 group-hover:opacity-100 transition-opacity">
+                              📋
+                            </span>
+                          </button>
+                        </td>
                         <td className="p-3 text-gray-300 max-w-[180px] truncate">
                           {pedido.productoNombre}
                         </td>
+
                         <td className="p-3 text-gray-300 whitespace-nowrap text-xs">
                           {pedido.creadoEn
                             ? new Date(pedido.creadoEn).toLocaleString(
                                 "es-CO",
+
                                 {
                                   timeZone: "America/Bogota",
+
                                   day: "2-digit",
+
                                   month: "2-digit",
+
                                   year: "numeric",
+
                                   hour: "2-digit",
+
                                   minute: "2-digit",
                                 },
                               )
                             : "-"}
                         </td>
-                        <td className="p-3 text-white">
-                          {pedido.nombre}
-                          <div className="text-gray-400 text-xs">
-                            {pedido.telefono}
+
+                        <td className="p-3">
+                          <div className="flex flex-col items-start gap-1.5">
+                            {/* Nombre: clic para copiar */}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void copiarDato(
+                                  String(pedido.nombre || ""),
+                                  "Nombre",
+                                )
+                              }
+                              title="Copiar nombre"
+                              className="group flex items-center gap-2 text-left text-white hover:text-purple-300 transition-colors"
+                            >
+                              <span className="block min-w-[170px] max-w-[230px] whitespace-normal break-words font-medium leading-relaxed">
+                                {pedido.nombre || "Sin nombre"}
+                              </span>
+
+                              <span className="text-xs opacity-0 group-hover:opacity-100 transition-opacity">
+                                📋
+                              </span>
+                            </button>
+
+                            {/* Teléfono: clic para copiar */}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void copiarDato(
+                                  String(pedido.telefono || ""),
+                                  "Teléfono",
+                                )
+                              }
+                              title="Copiar teléfono"
+                              className="group flex items-center gap-2 text-left text-xs text-gray-400 hover:text-green-400 transition-colors"
+                            >
+                              <span>{pedido.telefono || "Sin teléfono"}</span>
+
+                              <span className="opacity-0 group-hover:opacity-100 transition-opacity">
+                                📋
+                              </span>
+                            </button>
                           </div>
                         </td>
-                        <td className="p-3 text-gray-300 max-w-[220px]">
-                          {pedido.direccion}
-                          {pedido.referencia && (
-                            <div className="text-gray-500 text-xs">
-                              {pedido.referencia}
-                            </div>
-                          )}
+
+                        <td className="w-[280px] min-w-[280px] max-w-[280px] px-3 py-3 align-middle text-gray-300">
+                          <div className="flex flex-col gap-2">
+                            {/* DIRECCIÓN: clic para copiar */}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void copiarDato(
+                                  String(pedido.direccion || ""),
+                                  "Dirección",
+                                )
+                              }
+                              title={`Copiar dirección: ${pedido.direccion || ""}`}
+                              className="group flex w-full items-start gap-2 text-left hover:text-purple-300 transition-colors"
+                            >
+                              <span className="min-w-0 flex-1 line-clamp-2 break-words leading-relaxed">
+                                {pedido.direccion || "Sin dirección"}
+                              </span>
+
+                              <span className="shrink-0 text-xs opacity-0 group-hover:opacity-100 transition-opacity">
+                                📋
+                              </span>
+                            </button>
+
+                            {/* REFERENCIA: clic para copiar */}
+                            {pedido.referencia && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void copiarDato(
+                                    String(pedido.referencia),
+                                    "Referencia",
+                                  )
+                                }
+                                title={`Copiar referencia: ${pedido.referencia}`}
+                                className="group flex w-full items-start gap-2 text-left text-xs text-gray-400 hover:text-green-300 transition-colors"
+                              >
+                                <span className="min-w-0 flex-1 line-clamp-3 break-words leading-relaxed">
+                                  {pedido.referencia}
+                                </span>
+
+                                <span className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                                  📋
+                                </span>
+                              </button>
+                            )}
+                          </div>
                         </td>
-                        <td className="p-3 text-gray-300">
-                          {pedido.departamento}
-                        </td>
-                        <td className="p-3 text-gray-300">{pedido.ciudad}</td>
-                        <td className="p-3 text-white font-medium">
+
+                        
+<td className="w-[135px] min-w-[135px] px-2 py-3 text-gray-300">
+  <button
+    type="button"
+    onClick={() =>
+      void copiarDato(
+        String(pedido.departamento || ""),
+        "Provincia"
+      )
+    }
+    title={`Copiar provincia: ${pedido.departamento || ""}`}
+    className="group flex w-full items-center gap-1.5 text-left transition-colors hover:text-purple-300"
+  >
+    <span className="min-w-0 flex-1 break-words">
+      {pedido.departamento || "Sin provincia"}
+    </span>
+
+    <span className="shrink-0 text-xs opacity-0 transition-opacity group-hover:opacity-100">
+      📋
+    </span>
+  </button>
+</td>
+
+
+                       
+<td className="w-[120px] min-w-[120px] px-2 py-3 text-gray-300">
+  <button
+    type="button"
+    onClick={() =>
+      void copiarDato(
+        String(pedido.ciudad || ""),
+        "Ciudad"
+      )
+    }
+    title={`Copiar ciudad: ${pedido.ciudad || ""}`}
+    className="group flex w-full items-center gap-1.5 text-left transition-colors hover:text-purple-300"
+  >
+    <span className="min-w-0 flex-1 break-words">
+      {pedido.ciudad || "Sin ciudad"}
+    </span>
+
+    <span className="shrink-0 text-xs opacity-0 transition-opacity group-hover:opacity-100">
+      📋
+    </span>
+  </button>
+</td>
+
+
+                        <td className="w-[100px] min-w-[100px] whitespace-nowrap px-3 py-4 font-semibold text-white">
                           ${Number(pedido.precio || 0).toLocaleString("es-CO")}
                         </td>
+
                         <td className="p-3">
                           <span
                             className={`inline-block px-2 py-1 rounded-full text-xs text-white whitespace-nowrap ${getEstado(pedido.estado).style}`}
@@ -1326,6 +1637,7 @@ if (
                             {getEstado(pedido.estado).label}
                           </span>
                         </td>
+
                         <td className="p-3">
                           <select
                             value={pedido.estado || "pendiente"}
@@ -1343,6 +1655,7 @@ if (
                               ),
                             )}
                           </select>
+
                           {opcionesWhatsApp.extensionActiva &&
                             opcionesWhatsApp.notificarAceptado &&
                             pedido.estado === "aceptado" &&
@@ -1370,15 +1683,16 @@ if (
                   ) : (
                     <tr>
                       <td
-                        colSpan={9}
+                        colSpan={10}
                         className="text-center py-12 text-gray-400"
                       >
                         <div className="text-4xl mb-2">
                           {modoBusqueda ? "🔍" : "📭"}
                         </div>
+
                         <p>
                           {modoBusqueda
-                            ? `Sin resultados para "${busqueda.trim()}"`
+                            ? `Sin resultados para "${busquedaAplicada}"`
                             : "No hay pedidos aún"}
                         </p>
                       </td>
@@ -1388,7 +1702,9 @@ if (
               </table>
             </div>
           </div>
+
           {/* PAGINACIÓN DE BÚSQUEDA */}
+
           {modoBusqueda &&
             resultadosBusqueda &&
             resultadosBusqueda.length > 0 && (
@@ -1396,10 +1712,11 @@ if (
                 <div>
                   Resultados de la búsqueda · página {paginaBusqueda + 1}
                 </div>
+
                 <div className="flex items-center gap-2 flex-wrap justify-center">
                   <button
                     onClick={() =>
-                      buscarPagina(busqueda.trim(), paginaBusqueda - 1)
+                      buscarPagina(busquedaAplicada, paginaBusqueda - 1)
                     }
                     disabled={paginaBusqueda === 0 || buscando}
                     className="px-3 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed transition"
@@ -1413,7 +1730,7 @@ if (
 
                   <button
                     onClick={() =>
-                      buscarPagina(busqueda.trim(), paginaBusqueda + 1)
+                      buscarPagina(busquedaAplicada, paginaBusqueda + 1)
                     }
                     disabled={!hasMoreBusqueda || buscando}
                     className="px-3 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed transition"
@@ -1423,12 +1740,14 @@ if (
                 </div>
               </div>
             )}
+
           {!modoBusqueda && pedidos.length > 0 && (
             <div className="mt-6 flex flex-col md:flex-row items-center justify-between gap-4 text-gray-400 text-sm">
               <div>
                 Mostrando {inicio} - {fin}
                 {total !== null ? ` de ${total}` : ""} pedidos
               </div>
+
               <div className="flex items-center gap-2 flex-wrap justify-center">
                 <button
                   onClick={() => cargarPagina(pagina - 1)}
@@ -1437,11 +1756,12 @@ if (
                 >
                   ◀
                 </button>
+
                 {Array.from({ length: paginasConocidas }, (_, i) => {
                   const esActiva = i === pagina;
-                  const alcanzable =
-                    pagesCache.current.has(i) ||
-                    cursors.current[i] !== undefined;
+
+                  const alcanzable = cursors.current[i] !== undefined;
+
                   return (
                     <button
                       key={i}
@@ -1457,6 +1777,7 @@ if (
                     </button>
                   );
                 })}
+
                 <button
                   onClick={() => cargarPagina(pagina + 1)}
                   disabled={!hasMore || loading}
@@ -1470,11 +1791,25 @@ if (
 
           {!modoBusqueda && (
             <div className="mt-4 text-center text-xs text-gray-500">
-              📊 Total: {total !== null ? total : pedidos.length} pedidos
+              Mostrando {pedidos.length} registros
             </div>
           )}
         </div>
       </main>
+
+      {avisoCopiado && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-[9999] flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-gray-900 px-5 py-3 text-sm font-medium text-white shadow-2xl"
+        >
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">
+            ✓
+          </span>
+
+          <span>{avisoCopiado}</span>
+        </div>
+      )}
     </AdminGuard>
   );
 }
