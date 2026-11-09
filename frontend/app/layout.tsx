@@ -15,6 +15,11 @@ export const metadata: Metadata = {
     icon: "data:,",
     shortcut: "data:,",
   },
+  verification: {
+    other: {
+      "facebook-domain-verification": "z9jdni5gpasyzb7lzse2uq250tpk2l",
+    },
+  },
 };
 
 const inter = Inter({
