@@ -1,6 +1,6 @@
 "use client";
 import { apiPublica } from "@/lib/api";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import dynamic from "next/dynamic";
 import { ProductRenderer, construirPlantilla } from "@/lib/bloques";
 
@@ -68,8 +68,8 @@ function getOrCreateAnonId(): string {
   setCookie("_anon_id", id, 90);
   return id;
 }
-const PIXEL_A = "1696465498763678";
-const PIXEL_B = "1828743848252644";
+const PIXEL_A = "28995147650147594";
+const PIXEL_B = "1776948666696209";
 
 function getPixelActual() {
   if (typeof window === "undefined") return PIXEL_A;
@@ -101,7 +101,7 @@ export default function ProductoClient({
   const [indiceOpcion, setIndiceOpcion] = useState(0);
   // Detectar pantalla de escritorio
   const [esDesktop, setEsDesktop] = useState(false);
-
+  const eventoDisparado = useRef(false);
   useEffect(() => {
     const media = window.matchMedia("(min-width: 768px)");
 
@@ -129,6 +129,7 @@ export default function ProductoClient({
   useEffect(() => {
     if (previewMode) return;
     asegurarFbc();
+    if (eventoDisparado.current) return;
 
     async function trackViewContent() {
       if (typeof window !== "undefined" && producto) {
