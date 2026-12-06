@@ -1190,7 +1190,7 @@ export default function AdminPedidosPage() {
                 <h1 className="text-2xl font-bold text-white">📦 Pedidos</h1>
 
                 <span className="bg-blue-500/20 text-blue-400 text-xs px-3 py-1 rounded-full border border-blue-500/30">
-                  🇪🇨 Ecuador
+                  🇨🇴Colombia
                 </span>
               </div>
 
@@ -1406,7 +1406,7 @@ export default function AdminPedidosPage() {
                       "📅 Fecha",
                       "👤 Cliente",
                       "🏠 Dirección",
-                      "📍 Provincia",
+                      "📍 Departamento",
                       "🏙️ Ciudad",
                       "💰 Precio",
                       "📊 Estado",
@@ -1585,14 +1585,14 @@ export default function AdminPedidosPage() {
     onClick={() =>
       void copiarDato(
         String(pedido.departamento || ""),
-        "Provincia"
+        "Departamento"
       )
     }
-    title={`Copiar provincia: ${pedido.departamento || ""}`}
+    title={`Copiar Departamento: ${pedido.departamento || ""}`}
     className="group flex w-full items-center gap-1.5 text-left transition-colors hover:text-purple-300"
   >
     <span className="min-w-0 flex-1 break-words">
-      {pedido.departamento || "Sin provincia"}
+      {pedido.departamento || "Sin Departamento"}
     </span>
 
     <span className="shrink-0 text-xs opacity-0 transition-opacity group-hover:opacity-100">

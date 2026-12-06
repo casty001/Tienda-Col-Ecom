@@ -270,11 +270,12 @@ export default function ProductoClient({
       const bloqueado = res?.data?.bloqueado === true;
 
       if (!bloqueado && typeof window !== "undefined") {
-        // Normalizar teléfono a E.164 → "+593991234567"
-        let tel = String(data.telefono || "")
-          .replace(/\D/g, "")
-          .replace(/^0+/, "");
-        const telefonoE164 = tel.startsWith("593") ? `+${tel}` : `+593${tel}`;
+        // Normalizar teléfono a E.164 → "+573123456789" (Colombia)
+let tel = String(data.telefono || "")
+  .replace(/\D/g, "")
+  .replace(/^0+/, ""); // Quita el 0 inicial si el usuario lo pone
+// Si ya viene con 57, lo usa; si no, se lo agrega.
+const telefonoE164 = tel.startsWith("57") ? `+${tel}` : `+57${tel}`;
 
         if ((window as any).ttq) {
           const externalIdHash = await sha256Hex(getOrCreateAnonId());
@@ -296,7 +297,7 @@ export default function ProductoClient({
                 },
               ],
               value: Number(precioTotal || 0),
-              currency: "USD",
+currency: "COP",
             },
             { event_id: eventId },
           );

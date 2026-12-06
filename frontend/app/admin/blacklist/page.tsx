@@ -164,7 +164,8 @@ function BlacklistContent() {
         >
           <input
             type="text"
-            placeholder="📱 Número (ej: 0991234567)"
+placeholder="📱 Número (ej: 3123456789)"
+
             value={numero}
             onChange={(e) => setNumero(e.target.value)}
             className="w-full p-3 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-purple-500"
@@ -276,18 +277,18 @@ function BlacklistContent() {
                     <p className="text-sm text-gray-400">{item.motivo}</p>
                   )}
                   {item.agregadoEn && (
-                    <p className="text-xs text-gray-500 mt-1">
-                      📅 Agregado el{" "}
-                      {new Date(item.agregadoEn).toLocaleString("es-EC", {
-                        timeZone: "America/Guayaquil",
-                        day: "2-digit",
-                        month: "2-digit",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </p>
-                  )}
+  <p className="text-xs text-gray-500 mt-1">
+    📅 Agregado el{" "}
+    {new Date(item.agregadoEn).toLocaleString("es-CO", {
+      timeZone: "America/Bogota", // <--- CAMBIADO A COLOMBIA
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    })}
+  </p>
+)}
                 </div>
                 <button
                   onClick={() => eliminar(item.numero)}

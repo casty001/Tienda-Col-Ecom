@@ -75,14 +75,14 @@ def agregar_a_blacklist(
 ):
     numero_limpio = normalizar_telefono(numero)
 
-    if len(numero_limpio) != 10 or not numero_limpio.startswith("09"):
-        raise HTTPException(status_code=400, detail="Número inválido")
+    if len(numero_limpio) != 10 or not numero_limpio.startswith("3"):
+        raise HTTPException(status_code=400, detail="Número de celular colombiano inválido (debe tener 10 dígitos y empezar por 3)")
 
-    hora_ecuador = datetime.utcnow() - timedelta(hours=5)
+    hora_colombia = datetime.utcnow() - timedelta(hours=5)
 
     db.collection("blacklist_numeros").document(numero_limpio).set({
         "motivo": motivo,
-        "agregadoEn": hora_ecuador.isoformat(),
+        "agregadoEn": hora_colombia.isoformat(),
     })
 
     invalidar_cache()

@@ -30,19 +30,16 @@ class PedidoCreate(BaseModel):
     @field_validator("telefono")
     @classmethod
     def validar_telefono(cls, v: str) -> str:
-        limpio = re.sub(r"\D", "", v or "")
-
-        # normaliza para validar
-        if limpio.startswith("593"):
-            limpio = "0" + limpio[3:]
-        elif len(limpio) == 9 and limpio.startswith("9"):
-            limpio = "0" + limpio
-
-        if len(limpio) != 10 or not limpio.startswith("09"):
+        # Limpiamos cualquier espacio, guion o paréntesis
+        limpio = "".join(filter(str.isdigit, v))
+        
+        # En Colombia, los celulares tienen 10 dígitos y empiezan por 3
+        if len(limpio) != 10 or not limpio.startswith("3"):
             raise ValueError(
-                "Digita correctamente tu numero de telefono"
+                "Digita correctamente tu número de celular colombiano (10 dígitos, ej: 3123456789)"
             )
-        return v  # guarda el valor original tal como lo mandó el usuario
+            
+        return limpio
 
 class PedidoDespacho(BaseModel):
     transportadora: str = Field(min_length=2, max_length=60)

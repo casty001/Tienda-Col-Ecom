@@ -4,36 +4,44 @@ import { useState } from "react";
 import Image from "next/image";
 
 const datosPais = {
-  nombre: "Ecuador",
-  moneda: "USD",
+  nombre: "Colombia",
+  moneda: "COP",
   simbolo: "$",
   regiones: [
-    "Azuay",
+    "Amazonas",
+    "Antioquia",
+    "Arauca",
+    "Atlántico",
     "Bolívar",
-    "Cañar",
-    "Carchi",
-    "Chimborazo",
-    "Cotopaxi",
-    "El Oro",
-    "Esmeraldas",
-    "Galápagos",
-    "Guayas",
-    "Imbabura",
-    "Loja",
-    "Los Ríos",
-    "Manabí",
-    "Morona Santiago",
-    "Napo",
-    "Orellana",
-    "Pastaza",
-    "Pichincha",
-    "Santa Elena",
-    "Santo Domingo de los Tsáchilas",
-    "Sucumbíos",
-    "Tungurahua",
-    "Zamora Chinchipe",
+    "Boyacá",
+    "Caldas",
+    "Caquetá",
+    "Casanare",
+    "Cauca",
+    "Cesar",
+    "Chocó",
+    "Córdoba",
+    "Cundinamarca",
+    "Guainía",
+    "Guaviare",
+    "Huila",
+    "La Guajira",
+    "Magdalena",
+    "Meta",
+    "Nariño",
+    "Norte de Santander",
+    "Putumayo",
+    "Quindío",
+    "Risaralda",
+    "San Andrés y Providencia",
+    "Santander",
+    "Sucre",
+    "Tolima",
+    "Valle del Cauca",
+    "Vaupés",
+    "Vichada",
   ],
-  costoEnvioPrioritario: 1.9,
+  costoEnvioPrioritario: 5900,
   envioGratisTexto: "Gratis",
 };
 
@@ -82,8 +90,13 @@ export default function FloatingOrderModal({
     : 0;
   const precioTotal = precioBase + costoEnvioExtra;
 
-  const formatearPrecio = (precio: number) => `$${precio.toFixed(2)}`;
-
+  const formatearPrecio = (precio: number) => {
+    return new Intl.NumberFormat("es-CO", {
+      style: "currency",
+      currency: "COP",
+      minimumFractionDigits: 0,
+    }).format(precio);
+  };
   const limpiarError = (campo: string) => {
     setErrores((prev) => {
       if (!prev[campo]) return prev;
@@ -111,10 +124,12 @@ export default function FloatingOrderModal({
       nuevosErrores.nombre = "Escribe tu nombre completo";
     }
 
-    if (!/^\d+$/.test(telefono)) {
+    const telLimpio = telefono.replace(/\D/g, "");
+    if (!/^\d+$/.test(telLimpio)) {
       nuevosErrores.telefono = "Escribe solo números en tu teléfono";
-    } else if (telefono.replace(/\D/g, "").length < 9) {
-      nuevosErrores.telefono = "Revisa tu número de celular";
+    } else if (telLimpio.length !== 10 || !telLimpio.startsWith("3")) {
+      nuevosErrores.telefono =
+        "Escribe un celular colombiano válido (10 dígitos, ej: 3123456789)";
     }
 
     if (!direccion || direccion.length < 5) {
@@ -126,7 +141,7 @@ export default function FloatingOrderModal({
     }
 
     if (!departamento) {
-      nuevosErrores.departamento = "Selecciona tu provincia";
+      nuevosErrores.departamento = "Selecciona tu departamento";
     }
 
     if (!ciudad || ciudad.length < 3 || /\d/.test(ciudad)) {
@@ -141,7 +156,7 @@ export default function FloatingOrderModal({
     setErrores({});
 
     const datosExtras = {
-      pais: "EC",
+      pais: "CO",
       ofertaSeleccionada: ofertaSeleccionada,
       ofertaTitulo:
         ofertaSeleccionada === "1"
@@ -152,7 +167,7 @@ export default function FloatingOrderModal({
       precioBase: precioBase,
       envioPrioritario: envioPrioritario,
       costoEnvio: costoEnvioExtra,
-      moneda: "USD",
+      moneda: "COP",
     };
 
     onSubmit(e, datosExtras);
@@ -164,7 +179,7 @@ export default function FloatingOrderModal({
         <div className="flex items-center justify-between p-4 border-b">
           <div className="flex items-center gap-2">
             <h2 className="font-bold text-lg text-gray-900">
-              🇪🇨 OFERTA DE TIEMPO LIMITADO 🔥
+              🇨🇴 OFERTA DE TIEMPO LIMITADO 🔥
             </h2>
           </div>
           <button
@@ -190,8 +205,7 @@ export default function FloatingOrderModal({
             onClick={() => setOfertaSeleccionada("1")}
             className="border-2 rounded-xl p-3 flex gap-3 items-center mb-3 cursor-pointer transition-all"
             style={{
-              borderColor:
-                ofertaSeleccionada === "1" ? colorModal : "#e5e7eb",
+              borderColor: ofertaSeleccionada === "1" ? colorModal : "#e5e7eb",
               backgroundColor:
                 ofertaSeleccionada === "1" ? `${colorModal}15` : "#ffffff",
             }}
@@ -250,12 +264,14 @@ export default function FloatingOrderModal({
               }}
               onMouseEnter={(e) => {
                 if (ofertaSeleccionada !== "2") {
-                  (e.currentTarget as HTMLElement).style.borderColor = colorModal;
+                  (e.currentTarget as HTMLElement).style.borderColor =
+                    colorModal;
                 }
               }}
               onMouseLeave={(e) => {
                 if (ofertaSeleccionada !== "2") {
-                  (e.currentTarget as HTMLElement).style.borderColor = "#e5e7eb";
+                  (e.currentTarget as HTMLElement).style.borderColor =
+                    "#e5e7eb";
                 }
               }}
             >
@@ -300,10 +316,7 @@ export default function FloatingOrderModal({
             <div className="flex justify-between text-gray-700">
               <span>Envío</span>
               {envioPrioritario ? (
-                <span
-                  className="font-semibold"
-                  style={{ color: colorModal }}
-                >
+                <span className="font-semibold" style={{ color: colorModal }}>
                   + {formatearPrecio(datosPais.costoEnvioPrioritario)}{" "}
                   (Prioritario)
                 </span>
@@ -351,7 +364,7 @@ export default function FloatingOrderModal({
               </label>
               <input
                 name="telefono"
-                placeholder="0991234567"
+                placeholder="3123456789"
                 onChange={() => limpiarError("telefono")}
                 className={`w-full p-3 border rounded-lg text-gray-900 ${
                   errores.telefono ? "border-red-500" : "border-gray-300"
@@ -400,7 +413,7 @@ export default function FloatingOrderModal({
 
             <div>
               <label className="font-bold text-black mb-1 block">
-                Provincia <span className="text-red-500">*</span>
+                Departamento <span className="text-red-500">*</span>
               </label>
               <select
                 name="departamento"
@@ -429,7 +442,7 @@ export default function FloatingOrderModal({
               </label>
               <input
                 name="ciudad"
-                placeholder="Ej: Quito"
+                placeholder="Ej: Bogotá"
                 onChange={() => limpiarError("ciudad")}
                 className={`w-full p-3 border rounded-lg text-gray-900 ${
                   errores.ciudad ? "border-red-500" : "border-gray-300"
@@ -487,17 +500,17 @@ export default function FloatingOrderModal({
                 {errorBackend}
               </p>
             )}
-<button
-  type="submit"
-  disabled={enviando}
-  data-fbq-ignore="true"
-  className="text-white p-4 rounded-lg font-bold disabled:opacity-50 transition-colors"
-  style={{ backgroundColor: colorBoton }}
->
-  {enviando
-    ? "Enviando pedido..."
-    : `COMPLETA TU COMPRA - ${formatearPrecio(precioTotal)}`}
-</button>
+            <button
+              type="submit"
+              disabled={enviando}
+              data-fbq-ignore="true"
+              className="text-white p-4 rounded-lg font-bold disabled:opacity-50 transition-colors"
+              style={{ backgroundColor: colorBoton }}
+            >
+              {enviando
+                ? "Enviando pedido..."
+                : `COMPLETA TU COMPRA - ${formatearPrecio(precioTotal)}`}
+            </button>
           </form>
         </div>
       </div>

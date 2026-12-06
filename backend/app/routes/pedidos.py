@@ -229,10 +229,6 @@ def _consultar_pedidos(
                     "Introduce entre 4 y 18 dígitos"
                 )
 
-            # Permitir buscar celulares ecuatorianos sin el 0 inicial.
-            if prefijo.startswith("9") and not prefijo.startswith("09"):
-                prefijo = "0" + prefijo
-
             campo = "telefonoNormalizado"
 
         else:
@@ -451,17 +447,18 @@ class ResultadoWhatsApp(TicketWhatsApp):
     detalle: str = Field(default="", max_length=300)
 
 
-def _telefono_ecuador(valor):
+def _telefono_colombia(valor):
+    # En Colombia los celulares son 10 dígitos y empiezan con 3
     digitos = re.sub(r"\D", "", str(valor or ""))
-    if re.fullmatch(r"09\d{8}", digitos):
-        return "593" + digitos[1:]
-    if re.fullmatch(r"9\d{8}", digitos):
-        return "593" + digitos
-    if re.fullmatch(r"5939\d{8}", digitos):
+    
+    # Si ya viene con el 57 (código de Colombia), lo dejamos así
+    if re.fullmatch(r"57\d{10}", digitos):
         return digitos
-    raise HTTPException(422, "El pedido no tiene un teléfono móvil ecuatoriano válido.")
-
-
+    # Si es solo el número de 10 dígitos, le agregamos el 57
+    if re.fullmatch(r"3\d{9}", digitos):
+        return "57" + digitos
+    
+    raise HTTPException(422, "El pedido no tiene un teléfono móvil colombiano válido.")
 def _mensaje_guia(transportadora, guia, pedido=None):
     datos = dict(pedido or {})
     datos["transportadora"] = transportadora
@@ -525,7 +522,7 @@ def autorizar_whatsapp_guia(
         if control.get("estado") != "pendiente":
             raise HTTPException(409, "Esta notificación ya fue reservada o intentada.")
 
-        telefono = _telefono_ecuador(
+        telefono = _telefono_colombia(
             pedido.get("telefonoNormalizado") or pedido.get("telefono")
         )
         if tipo == "guia_enviada" and (
@@ -594,7 +591,7 @@ def consumir_whatsapp_guia(datos: TicketWhatsApp):
         ):
             raise HTTPException(409, "Autorización vencida o pedido inválido.")
 
-        telefono = _telefono_ecuador(
+        telefono = _telefono_colombia(
             pedido.get("telefonoNormalizado") or pedido.get("telefono")
         )
 

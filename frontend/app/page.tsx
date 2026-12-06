@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { api } from "@/lib/api";
 
-const PROMESAS = ["Envío a todo Ecuador", "Pagas al recibir"];
+const PROMESAS = ["Envío a todo Colombia", "Pagas al recibir"];
 
 const POR_PAGINA = 10;
 const CACHE_MS = 2 * 60 * 1000; // 2 min (solo la primera página sin búsqueda)
@@ -25,7 +25,7 @@ const usd = (valor: number | string) => {
   const n = Number(valor);
   return n.toLocaleString("es-EC", {
     style: "currency",
-    currency: "USD",
+    currency: "COP",
     minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
     maximumFractionDigits: 2,
   });
