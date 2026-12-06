@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import ProductoClient from "./ProductoClient";
 
-export const revalidate = 3600;
+export const revalidate = 3601;
 export const dynamicParams = true;
 
 export async function generateStaticParams() {
