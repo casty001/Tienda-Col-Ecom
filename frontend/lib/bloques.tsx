@@ -1930,7 +1930,7 @@ function CabeceraProducto({
               color: colorPrecio || "#1d4ed8",
             }}
           >
-            ${precio.toFixed(2)}
+${precio.toLocaleString('es-CO')}
           </span>
         )}
 
@@ -1943,7 +1943,7 @@ function CabeceraProducto({
               color: colorPrecioAntes || "#a1a1a1",
             }}
           >
-            ${precioAntes.toFixed(2)}
+${precioAntes.toLocaleString('es-CO')}
           </span>
         )}
 
