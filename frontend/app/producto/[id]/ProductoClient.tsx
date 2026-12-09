@@ -68,7 +68,7 @@ function getOrCreateAnonId(): string {
   setCookie("_anon_id", id, 90);
   return id;
 }
-const PIXEL_A = "1826523298682257";
+const PIXEL_A = "1623996199480272";
 const PIXEL_B = "0";
 
 function getPixelActual() {
@@ -149,7 +149,7 @@ export default function ProductoClient({
               },
             ],
             value: Number(producto.precio || 0),
-            currency: "USD",
+            currency: "COP",
           });
         }
 
