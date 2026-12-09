@@ -686,8 +686,9 @@ function BloqueCompra({
           }}
         >
           PRECIO FINAL{" "}
-          <span style={{ color: "#dc2626" }}>${precio.toFixed(2)}</span>
-        </h3>
+          <span style={{ color: "#dc2626" }}>
+  {new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 }).format(precio)}
+</span>        </h3>
       )}
 
       <div
