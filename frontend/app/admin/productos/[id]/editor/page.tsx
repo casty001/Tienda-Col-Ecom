@@ -126,7 +126,93 @@ function InputImagen({
     </div>
   );
 }
+// ═══════════════════════════════════════════════════════════════
+// INPUT video
+// ═══════════════════════════════════════════════════════════════
 
+function InputVideo({
+  value,
+  onChange,
+  label,
+}: {
+  value: string;
+  onChange: (url: string) => void;
+  label?: string;
+}) {
+  const [subiendo, setSubiendo] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  async function subirArchivo(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setSubiendo(true);
+    const formData = new FormData();
+    formData.append("file", file);
+    try {
+      const res = await api.post("/upload/video", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      if (res.data.ok) {
+        onChange(res.data.url);
+      } else {
+        alert("❌ Error subiendo video: " + res.data.error);
+      }
+    } catch (err) {
+      console.error(err);
+      alert("❌ Error subiendo video");
+    } finally {
+      setSubiendo(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      {label && (
+        <span className="text-gray-400 text-xs block font-medium">{label}</span>
+      )}
+      {value ? (
+        <div className="rounded-lg overflow-hidden border border-gray-600 bg-black flex items-center justify-center h-40">
+          <video
+            src={value}
+            controls
+            className="w-full h-full object-contain"
+          />
+        </div>
+      ) : (
+        <div className="w-full h-40 rounded-lg border border-dashed border-gray-600 bg-gray-900 flex items-center justify-center">
+          <span className="text-gray-500 text-xs">Sin video</span>
+        </div>
+      )}
+      <div className="flex gap-2">
+        <input
+          ref={inputRef}
+          type="file"
+          accept="video/*"
+          onChange={subirArchivo}
+          className="hidden"
+        />
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={subiendo}
+          className="flex-1 px-3 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded text-xs font-medium"
+        >
+          {subiendo ? "⏳ Subiendo..." : "📤 Subir video"}
+        </button>
+        {value && (
+          <button
+            type="button"
+            onClick={() => onChange("")}
+            className="px-3 py-2 bg-red-900/40 hover:bg-red-900/60 text-red-300 rounded text-xs"
+          >
+            🗑️
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 // ═══════════════════════════════════════════════════════════════
 // EDITOR DE REPEATER
 // ═══════════════════════════════════════════════════════════════
@@ -135,7 +221,7 @@ const REPEATER_CAMPOS: Record<
   {
     key: string;
     label: string;
-    tipo: "text" | "textarea" | "number" | "toggle" | "subrepeater";
+    tipo: "text" | "textarea" | "number" | "toggle" | "subrepeater"|"video";
     subKey?: string;
     labelItem?: string;
   }[]
@@ -148,62 +234,62 @@ const REPEATER_CAMPOS: Record<
     { key: "pregunta", label: "Pregunta", tipo: "text" },
     { key: "respuesta", label: "Respuesta", tipo: "textarea" },
   ],
-resenas: [
-  { key: "estrellas", label: "Estrellas (1-5)", tipo: "number" },
-  { key: "titulo", label: "Título de la reseña", tipo: "text" },
-  { key: "texto", label: "Texto de la reseña", tipo: "textarea" },
-  { key: "fecha", label: "Fecha (ej: Hace 3 días)", tipo: "text" },
-],
+  resenas: [
+    { key: "nombre", label: "Nombre del cliente", tipo: "text" },
+    { key: "estrellas", label: "Estrellas (1-5)", tipo: "number" },
+    { key: "texto", label: "Texto de la reseña", tipo: "textarea" },
+  ],
   // 👇 NUEVO: campos para el repeater de distribución
-resenas_distribucion: [
-  { key: "estrellas", label: "Estrellas (5, 4, 3, 2, 1)", tipo: "number" },
-  { key: "cantidad", label: "Cantidad de reseñas", tipo: "number" },
-],
+  resenas_distribucion: [
+    { key: "estrellas", label: "Estrellas (5, 4, 3, 2, 1)", tipo: "number" },
+    { key: "cantidad", label: "Cantidad de reseñas", tipo: "number" },
+  ],
 
-// 👇 NUEVO: campos para el repeater de reseñas individuales
-resenas_items: [
-  { key: "estrellas", label: "Estrellas (1-5)", tipo: "number" },
-  { key: "titulo", label: "Título de la reseña", tipo: "text" },
-  { key: "texto", label: "Texto de la reseña", tipo: "textarea" },
-  { key: "fecha", label: "Fecha (ej: Hace 3 días)", tipo: "text" },
-],
+  // 👇 NUEVO: campos para el repeater de reseñas individuales
+  resenas_items: [
+    { key: "estrellas", label: "Estrellas (1-5)", tipo: "number" },
+    { key: "titulo", label: "Título de la reseña", tipo: "text" },
+    { key: "texto", label: "Texto de la reseña", tipo: "textarea" },
+    { key: "fecha", label: "Fecha (ej: Hace 3 días)", tipo: "text" },
+  ],
   selector_unidades: [
-  { key: "titulo", label: "Título", tipo: "text" },
-  { key: "items", label: "Items (1 item / 2 items)", tipo: "text" },
-  { key: "precio", label: "Precio", tipo: "number" },
-  { key: "precioAntes", label: "Precio antes (tachado)", tipo: "number" },
-  { key: "badge", label: "Badge (MEJOR OFERTA)", tipo: "text" },
-  { key: "envioGratis", label: "Envío gratis", tipo: "toggle" },
-  {
-    key: "beneficios",
-    label: "Beneficios",
-    tipo: "subrepeater",
-    subKey: "texto",
-    labelItem: "Beneficio",
-  },
-],
-// 👇 NUEVO
+    { key: "titulo", label: "Título", tipo: "text" },
+    { key: "items", label: "Items (1 item / 2 items)", tipo: "text" },
+    { key: "precio", label: "Precio", tipo: "number" },
+    { key: "precioAntes", label: "Precio antes (tachado)", tipo: "number" },
+    { key: "badge", label: "Badge (MEJOR OFERTA)", tipo: "text" },
+    { key: "envioGratis", label: "Envío gratis", tipo: "toggle" },
+    {
+      key: "beneficios",
+      label: "Beneficios",
+      tipo: "subrepeater",
+      subKey: "texto",
+      labelItem: "Beneficio",
+    },
+  ],
+  videos_testimonios: [
+    { key: "nombre", label: "Nombre (ej: Carlos)", tipo: "text" },
+    { key: "videoUrl", label: "URL del Video o Imagen", tipo: "video" }, // 👈 CAMBIAR A "video"
+  ],
+  // 👇 NUEVO
   beneficios_numerados: [
     { key: "icono", label: "Emoji/Icono", tipo: "text" },
     { key: "titulo", label: "Título", tipo: "text" },
     { key: "descripcion", label: "Descripción", tipo: "textarea" },
   ],
- // 👇 NUEVO
+  // 👇 NUEVO
   tabla_comparativa: [
     { key: "texto", label: "Texto de la fila", tipo: "text" },
   ],
 };
-
 
 const REPEATER_PROP_KEY: Record<string, string> = {
   prueba_social: "beneficios",
   faqs: "items",
   resenas: "items",
   selector_unidades: "opciones",
-    beneficios_numerados: "beneficios",   // 👈 AÑADIR
-      tabla_comparativa: "filas",   // 👈 AÑADIR
-
-
+  beneficios_numerados: "beneficios", // 👈 AÑADIR
+  tabla_comparativa: "filas", // 👈 AÑADIR
 };
 // ═══════════════════════════════════════════════════════════════
 // SUB-REPEATER — lista de strings dentro de un repeater
@@ -295,7 +381,7 @@ function EditorRepeater({
   campos: {
     key: string;
     label: string;
-    tipo: "text" | "textarea" | "number" | "toggle" | "subrepeater";
+    tipo: "text" | "textarea" | "number" | "toggle" | "subrepeater"| "video"; // 👈 AÑADIR 
     subKey?: string;
     labelItem?: string;
   }[];
@@ -389,6 +475,11 @@ function EditorRepeater({
                   campoKey={c.subKey || "texto"}
                   labelItem={c.labelItem || "Elemento"}
                   onChange={(nuevos) => actualizarItem(i, c.key, nuevos)}
+                />
+              ) : c.tipo === "video" ? (   // 👈 NUEVO: Agregamos el caso "video"
+                <InputVideo
+                  value={item[c.key] || ""}
+                  onChange={(url) => actualizarItem(i, c.key, url)}
                 />
               ) : (
                 <input
@@ -493,20 +584,20 @@ function InputProp({ prop, value, onChange, onSnapshot }: any) {
       />
     );
   }
-if (prop.tipo === "color") {
-  return (
-    <div className="flex items-center gap-2">
-      <input
-        type="color"
-        value={value || "#000000"}
-        onFocus={onSnapshot}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-9 w-14 rounded border border-gray-600 bg-gray-700 cursor-pointer"
-      />
-      <span className="text-gray-400 text-xs">{value || "#000000"}</span>
-    </div>
-  );
-}
+  if (prop.tipo === "color") {
+    return (
+      <div className="flex items-center gap-2">
+        <input
+          type="color"
+          value={value || "#000000"}
+          onFocus={onSnapshot}
+          onChange={(e) => onChange(e.target.value)}
+          className="h-9 w-14 rounded border border-gray-600 bg-gray-700 cursor-pointer"
+        />
+        <span className="text-gray-400 text-xs">{value || "#000000"}</span>
+      </div>
+    );
+  }
   if (prop.tipo === "number") {
     return (
       <input
@@ -557,6 +648,7 @@ if (prop.tipo === "color") {
     />
   );
 }
+
 // ═══════════════════════════════════════════════════════════════
 // GRUPO DE AJUSTES
 // ═══════════════════════════════════════════════════════════════
@@ -996,52 +1088,52 @@ function SeccionSidebar({
                   ✕
                 </button>
               </div>
-<div className="grid grid-cols-1 gap-1">
-  {(() => {
-    // Si bloquesPermitidos está vacío → mostrar TODOS los bloques
-    const tiposDisponibles =
-      def.bloquesPermitidos && def.bloquesPermitidos.length > 0
-        ? def.bloquesPermitidos
-        : Object.keys(BLOQUES);
+              <div className="grid grid-cols-1 gap-1">
+                {(() => {
+                  // Si bloquesPermitidos está vacío → mostrar TODOS los bloques
+                  const tiposDisponibles =
+                    def.bloquesPermitidos && def.bloquesPermitidos.length > 0
+                      ? def.bloquesPermitidos
+                      : Object.keys(BLOQUES);
 
-    // Filtrar los que ya alcanzaron su máximo en esta sección
-    const tiposFiltrados = tiposDisponibles.filter((tipo) => {
-      const bdef = BLOQUES[tipo];
-      if (!bdef) return false;
-      if (bdef.max > 0) {
-        const cuenta = seccion.bloques.filter(
-          (b) => b.tipo === tipo,
-        ).length;
-        if (cuenta >= bdef.max) return false;
-      }
-      return true;
-    });
+                  // Filtrar los que ya alcanzaron su máximo en esta sección
+                  const tiposFiltrados = tiposDisponibles.filter((tipo) => {
+                    const bdef = BLOQUES[tipo];
+                    if (!bdef) return false;
+                    if (bdef.max > 0) {
+                      const cuenta = seccion.bloques.filter(
+                        (b) => b.tipo === tipo,
+                      ).length;
+                      if (cuenta >= bdef.max) return false;
+                    }
+                    return true;
+                  });
 
-    if (tiposFiltrados.length === 0) {
-      return (
-        <p className="text-[10px] text-gray-500 italic px-2 py-1">
-          No hay más bloques disponibles
-        </p>
-      );
-    }
+                  if (tiposFiltrados.length === 0) {
+                    return (
+                      <p className="text-[10px] text-gray-500 italic px-2 py-1">
+                        No hay más bloques disponibles
+                      </p>
+                    );
+                  }
 
-    return tiposFiltrados.map((tipo) => {
-      const bdef = BLOQUES[tipo];
-      return (
-        <button
-          key={tipo}
-          onClick={() => {
-            agregarBloque(tipo, seccion.id);
-            setAgregando(false);
-          }}
-          className="text-left px-2 py-1 text-[10px] text-white bg-gray-800 hover:bg-gray-700 rounded border border-gray-700"
-        >
-          {bdef.icono} {bdef.nombre}
-        </button>
-      );
-    });
-  })()}
-</div>
+                  return tiposFiltrados.map((tipo) => {
+                    const bdef = BLOQUES[tipo];
+                    return (
+                      <button
+                        key={tipo}
+                        onClick={() => {
+                          agregarBloque(tipo, seccion.id);
+                          setAgregando(false);
+                        }}
+                        className="text-left px-2 py-1 text-[10px] text-white bg-gray-800 hover:bg-gray-700 rounded border border-gray-700"
+                      >
+                        {bdef.icono} {bdef.nombre}
+                      </button>
+                    );
+                  });
+                })()}
+              </div>
             </div>
           )}
         </div>
@@ -1087,9 +1179,9 @@ export default function EditorPage() {
   const [tabInterna, setTabInterna] = useState<"contenido" | "estilo">(
     "contenido",
   );
-  const [seccionSeleccionada, setSeccionSeleccionada] = useState<string | null>(
-    null,
-  );
+  const seccionSeleccionada = useEditor((s) => s.seccionSeleccionada);
+
+  const setSeccionSeleccionada = useEditor((s) => s.seleccionarSeccion);
 
   const [bloqueHoverId, setBloqueHoverId] = useState<string | null>(null);
 
@@ -1151,7 +1243,7 @@ export default function EditorPage() {
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
       if (e.origin !== window.location.origin) return;
-
+      if (e.source !== iframeRef.current?.contentWindow) return;
       if (e.data?.type === "PREVIEW_READY") {
         setPreviewListo(true);
       }
@@ -1172,10 +1264,19 @@ export default function EditorPage() {
       if (e.data?.type === "BLOQUE_DUPLICAR") {
         useEditor.getState().duplicarBloque(e.data.id);
       }
-
       if (e.data?.type === "BLOQUE_OCULTAR") {
         if (confirm("¿Ocultar este bloque?")) {
-          useEditor.getState().actualizarProps(e.data.id, { _oculto: true });
+          useEditor.setState((s) => ({
+            historial: [
+              ...s.historial.slice(-49),
+              structuredClone(s.plantilla),
+            ],
+            futuro: [],
+          }));
+
+          useEditor
+            .getState()
+            .actualizarEstilosBloque(e.data.id, { oculto: true });
         }
       }
 
@@ -1211,8 +1312,9 @@ export default function EditorPage() {
           mostrarResenas: pMostrarResenas,
           plantilla,
         },
-        bloqueHover: bloqueHoverId, // 👈 NUEVO
-        seleccionado: seleccionado, // 👈 NUEVO
+        bloqueHover: verComoCliente ? null : bloqueHoverId,
+        seleccionado: verComoCliente ? null : seleccionado,
+        editorMode: !verComoCliente,
       },
       window.location.origin,
     );
@@ -1230,8 +1332,9 @@ export default function EditorPage() {
     pTextoOferta1,
     pTextoOferta2,
     pMostrarResenas,
-    bloqueHoverId, // 👈 NUEVO
-    seleccionado, // 👈 NUEVO
+    bloqueHoverId,
+    seleccionado,
+    verComoCliente,
   ]);
 
   // Dirty
@@ -1273,14 +1376,46 @@ export default function EditorPage() {
     pModalImp,
     pMostrarResenas,
   ]);
+  useEffect(() => {
+    if (!dirty) return;
 
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+
+    window.addEventListener("beforeunload", onBeforeUnload);
+
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, [dirty]);
   // Ctrl+Z / Ctrl+Shift+Z
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+      const target = e.target;
+
+      if (
+        target instanceof HTMLElement &&
+        (target.closest("input, textarea, select") || target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (!(e.ctrlKey || e.metaKey)) return;
+
+      const key = e.key.toLowerCase();
+
+      if (key === "z") {
         e.preventDefault();
+
         if (e.shiftKey) redo();
         else undo();
+      }
+
+      if (key === "y") {
+        e.preventDefault();
+        redo();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1289,32 +1424,47 @@ export default function EditorPage() {
 
   // Guardar
   async function guardar() {
-    if (!producto) return;
-    setGuardando(true);
-    try {
-      await api.patch(`/productos/${producto.id}`, {
-        nombre: pNombre,
-        precio: pPrecio,
-        precioAntes: pPrecioAntes,
-        imagen: pImagen,
-        precio2: {
-          activo: pPrecio2Activo,
-          precio: pPrecio2,
-          precioAntes: pPrecio2Antes,
-        },
-        textoOferta1: pTextoOferta1,
-        textoOferta2: pTextoOferta2,
-        mostrarResenas: pMostrarResenas,
-        plantilla,
-        version: 3,
-      });
-          await revalidarProducto(producto.id); // 👈 acá
+    if (!producto || guardando) return;
 
-      marcarGuardado();
-      setDirty(false);
-      alert("✅ Guardado");
-    } catch (err) {
-      console.error(err);
+    const productoId = producto.id;
+
+    const datos = {
+      nombre: pNombre,
+      precio: pPrecio,
+      precioAntes: pPrecioAntes,
+      imagen: pImagen,
+      precio2: {
+        activo: pPrecio2Activo,
+        precio: pPrecio2,
+        precioAntes: pPrecio2Antes,
+      },
+      textoOferta1: pTextoOferta1,
+      textoOferta2: pTextoOferta2,
+      mostrarResenas: pMostrarResenas,
+      plantilla: structuredClone(plantilla),
+    };
+
+    setGuardando(true);
+
+    try {
+      await api.patch(`/productos/${productoId}`, datos);
+
+      marcarGuardado(datos.plantilla);
+
+      setProducto((prev: any) => ({
+        ...prev,
+        ...datos,
+      }));
+
+      try {
+        await revalidarProducto(productoId);
+        alert("✅ Guardado correctamente");
+      } catch (error) {
+        console.error("Error revalidando:", error);
+        alert("✅ Guardado. No se pudo actualizar la caché.");
+      }
+    } catch (error) {
+      console.error(error);
       alert("❌ Error guardando");
     } finally {
       setGuardando(false);
@@ -1707,7 +1857,7 @@ export default function EditorPage() {
                   );
                   if (!seccion) return null;
                   const def = SECCIONES[seccion.tipo];
-                  if (!def) return null;   // 👈 GUARD
+                  if (!def) return null; // 👈 GUARD
                   const aj = seccion.ajustes || {
                     ancho: "fill",
                     anchoMax: 480,
@@ -2000,56 +2150,56 @@ export default function EditorPage() {
                   </details>
 
                   {/* 🎨 TEMA */}
-{/* 🎨 TEMA */}
-<details>
-  <summary className="cursor-pointer text-xs text-gray-500">
-    🎨 Tema del producto
-  </summary>
-  <div className="mt-2 space-y-2">
-    <label className="block">
-      <span className="text-gray-400 text-xs">
-        Color de fondo
-      </span>
-      <input
-        type="color"
-        value={plantilla.tema.colorFondo}
-        onChange={(e) =>
-          actualizarTema({ colorFondo: e.target.value })
-        }
-        className="h-9 w-full rounded border border-gray-600 bg-gray-700 cursor-pointer"
-      />
-    </label>
+                  {/* 🎨 TEMA */}
+                  <details>
+                    <summary className="cursor-pointer text-xs text-gray-500">
+                      🎨 Tema del producto
+                    </summary>
+                    <div className="mt-2 space-y-2">
+                      <label className="block">
+                        <span className="text-gray-400 text-xs">
+                          Color de fondo
+                        </span>
+                        <input
+                          type="color"
+                          value={plantilla.tema.colorFondo}
+                          onChange={(e) =>
+                            actualizarTema({ colorFondo: e.target.value })
+                          }
+                          className="h-9 w-full rounded border border-gray-600 bg-gray-700 cursor-pointer"
+                        />
+                      </label>
 
-    {/* 👇 NUEVO: Color del modal */}
-    <label className="block">
-      <span className="text-gray-400 text-xs">
-        🎨 Color del modal (badges y bordes)
-      </span>
-      <input
-        type="color"
-        value={plantilla.tema.colorModal || "#9333ea"}
-        onChange={(e) =>
-          actualizarTema({ colorModal: e.target.value })
-        }
-        className="h-9 w-full rounded border border-gray-600 bg-gray-700 cursor-pointer"
-      />
-    </label>
+                      {/* 👇 NUEVO: Color del modal */}
+                      <label className="block">
+                        <span className="text-gray-400 text-xs">
+                          🎨 Color del modal (badges y bordes)
+                        </span>
+                        <input
+                          type="color"
+                          value={plantilla.tema.colorModal || "#9333ea"}
+                          onChange={(e) =>
+                            actualizarTema({ colorModal: e.target.value })
+                          }
+                          className="h-9 w-full rounded border border-gray-600 bg-gray-700 cursor-pointer"
+                        />
+                      </label>
 
-    <label className="block">
-      <span className="text-gray-400 text-xs">
-        Ancho máximo (px)
-      </span>
-      <input
-        type="number"
-        value={plantilla.tema.anchoMax}
-        onChange={(e) =>
-          actualizarTema({ anchoMax: Number(e.target.value) })
-        }
-        className="w-full bg-gray-700 border border-gray-600 rounded px-2 py-1 text-white text-sm"
-      />
-    </label>
-  </div>
-</details>
+                      <label className="block">
+                        <span className="text-gray-400 text-xs">
+                          Ancho máximo (px)
+                        </span>
+                        <input
+                          type="number"
+                          value={plantilla.tema.anchoMax}
+                          onChange={(e) =>
+                            actualizarTema({ anchoMax: Number(e.target.value) })
+                          }
+                          className="w-full bg-gray-700 border border-gray-600 rounded px-2 py-1 text-white text-sm"
+                        />
+                      </label>
+                    </div>
+                  </details>
                 </div>
               ) : (
                 (() => {
@@ -2104,142 +2254,166 @@ export default function EditorPage() {
                       {/* TAB CONTENIDO */}
                       {tabInterna === "contenido" && (
                         <div className="space-y-3">
- {defActual.schema.map((prop) => {
-  // 👇 Si es repeater, buscar campos por clave específica
-  if (prop.tipo === "repeater") {
-    const campos =
-      REPEATER_CAMPOS[`${bloqueActual!.tipo}_${prop.key}`] ||
-      REPEATER_CAMPOS[bloqueActual!.tipo] ||
-      [];
-    return (
-      <div key={prop.key} className="space-y-2">
-        <span className="text-gray-400 text-xs block">
-          {prop.label}
-        </span>
-        <EditorRepeater
-          items={bloqueActual!.props[prop.key]}
-          campos={campos}
-          onChange={(nuevos) =>
-            actualizarProps(bloqueActual!.id, {
-              [prop.key]: nuevos,
-            })
-          }
-        />
-      </div>
-    );
-  }
-  // 👇 Si NO es repeater, render normal
-  return (
-    <label key={prop.key} className="block space-y-1">
-      <span className="text-gray-400 text-xs block">
-        {prop.label}
-      </span>
-      <InputProp
-        prop={prop}
-        value={bloqueActual!.props[prop.key]}
-        onChange={(v: any) =>
-          actualizarProps(bloqueActual!.id, {
-            [prop.key]: v,
-          })
-        }
-        onSnapshot={() => {
-          useEditor.setState((s: any) => ({
-            historial: [
-              ...s.historial.slice(-50),
-              JSON.parse(JSON.stringify(s.plantilla)),
-            ],
-            futuro: [],
-          }));
-        }}
-      />
-    </label>
-  );
-})}
- 
+                          {defActual.schema.map((prop) => {
+                            // 👇 Si es repeater, buscar campos por clave específica
+                            if (prop.tipo === "repeater") {
+                              const campos =
+                                REPEATER_CAMPOS[
+                                  `${bloqueActual!.tipo}_${prop.key}`
+                                ] ||
+                                REPEATER_CAMPOS[bloqueActual!.tipo] ||
+                                [];
+                              return (
+                                <div key={prop.key} className="space-y-2">
+                                  <span className="text-gray-400 text-xs block">
+                                    {prop.label}
+                                  </span>
+                                  <EditorRepeater
+                                    items={bloqueActual!.props[prop.key]}
+                                    campos={campos}
+                                    onChange={(nuevos) =>
+                                      actualizarProps(bloqueActual!.id, {
+                                        [prop.key]: nuevos,
+                                      })
+                                    }
+                                  />
+                                </div>
+                              );
+                            }
+                            // 👇 Si NO es repeater, render normal
+                            return (
+                              <label key={prop.key} className="block space-y-1">
+                                <span className="text-gray-400 text-xs block">
+                                  {prop.label}
+                                </span>
+                                <InputProp
+                                  prop={prop}
+                                  value={
+                                    prop.key === "alineacion"
+                                      ? bloqueActual!.estilos?.alineacion ||
+                                        "izq"
+                                      : bloqueActual!.props[prop.key]
+                                  }
+                                  onChange={(v: any) => {
+                                    if (prop.key === "alineacion") {
+                                      // 👇 escribe en estilos, no en props
+                                      actualizarEstilosBloque(
+                                        bloqueActual!.id,
+                                        { alineacion: v },
+                                      );
+                                    } else {
+                                      actualizarProps(bloqueActual!.id, {
+                                        [prop.key]: v,
+                                      });
+                                    }
+                                  }}
+                                  onSnapshot={() => {
+                                    useEditor.setState((s) => ({
+                                      historial: [
+                                        ...s.historial.slice(-49),
+                                        structuredClone(s.plantilla),
+                                      ],
+                                      futuro: [],
+                                    }));
+                                  }}
+                                />
+                              </label>
+                            );
+                          })}
                         </div>
                       )}
 
                       {/* TAB ESTILO */}
                       {tabInterna === "estilo" && (
                         <div className="space-y-3">
-{/* 🔤 TIPOGRAFÍA */}
-{bloqueActual!.tipo !== "hero_imagen" && (
-  <Grupo titulo="🔤 Tipografía">
-    <label className="block space-y-1">
-      <span className="text-gray-400 text-xs block">
-        Tamaño de fuente
-      </span>
-      <Slider
-        value={e.tamanoFuente ?? 16}
-        onChange={(v) => updEstilo({ tamanoFuente: v })}
-        min={8}
-        max={72}
-      />
-    </label>
+                          {/* 🔤 TIPOGRAFÍA */}
+                          {bloqueActual!.tipo !== "hero_imagen" && (
+                            <Grupo titulo="🔤 Tipografía">
+                              <label className="block space-y-1">
+                                <span className="text-gray-400 text-xs block">
+                                  Tamaño de fuente
+                                </span>
+                                <Slider
+                                  value={e.tamanoFuente ?? 16}
+                                  onChange={(v) =>
+                                    updEstilo({ tamanoFuente: v })
+                                  }
+                                  min={8}
+                                  max={72}
+                                />
+                              </label>
 
-    <label className="block space-y-1">
-      <span className="text-gray-400 text-xs block">
-        Peso
-      </span>
-      <BotonDual
-        value={e.pesoFuente || "normal"}
-        onChange={(v) => updEstilo({ pesoFuente: v })}
-        opciones={[
-          { valor: "normal", label: "Normal" },
-          { valor: "bold", label: "Bold" },
-          { valor: "black", label: "Black" },
-        ]}
-      />
-    </label>
+                              <label className="block space-y-1">
+                                <span className="text-gray-400 text-xs block">
+                                  Peso
+                                </span>
+                                <BotonDual
+                                  value={e.pesoFuente || "normal"}
+                                  onChange={(v) => updEstilo({ pesoFuente: v })}
+                                  opciones={[
+                                    { valor: "normal", label: "Normal" },
+                                    { valor: "bold", label: "Bold" },
+                                    { valor: "black", label: "Black" },
+                                  ]}
+                                />
+                              </label>
 
-    <label className="block space-y-1">
-      <span className="text-gray-400 text-xs block">
-        Interlineado
-      </span>
-      <Slider
-        value={e.interlineado ?? 1.4}
-        onChange={(v) => updEstilo({ interlineado: v })}
-        min={1}
-        max={2.5}
-        step={0.1}
-        unit="x"
-      />
-    </label>
+                              <label className="block space-y-1">
+                                <span className="text-gray-400 text-xs block">
+                                  Interlineado
+                                </span>
+                                <Slider
+                                  value={e.interlineado ?? 1.4}
+                                  onChange={(v) =>
+                                    updEstilo({ interlineado: v })
+                                  }
+                                  min={1}
+                                  max={2.5}
+                                  step={0.1}
+                                  unit="x"
+                                />
+                              </label>
 
-    <label className="block space-y-1">
-      <span className="text-gray-400 text-xs block">
-        Espaciado entre letras
-      </span>
-      <Slider
-        value={e.espaciadoLetras ?? 0}
-        onChange={(v) => updEstilo({ espaciadoLetras: v })}
-        min={-2}
-        max={5}
-        step={0.1}
-      />
-    </label>
+                              <label className="block space-y-1">
+                                <span className="text-gray-400 text-xs block">
+                                  Espaciado entre letras
+                                </span>
+                                <Slider
+                                  value={e.espaciadoLetras ?? 0}
+                                  onChange={(v) =>
+                                    updEstilo({ espaciadoLetras: v })
+                                  }
+                                  min={-2}
+                                  max={5}
+                                  step={0.1}
+                                />
+                              </label>
 
-    <label className="flex items-center gap-2 text-xs text-gray-300">
-      <input
-        type="checkbox"
-        checked={!!e.cursiva}
-        onChange={(ev) => updEstilo({ cursiva: ev.target.checked })}
-        className="w-4 h-4 accent-blue-500"
-      />
-      Cursiva
-    </label>
+                              <label className="flex items-center gap-2 text-xs text-gray-300">
+                                <input
+                                  type="checkbox"
+                                  checked={!!e.cursiva}
+                                  onChange={(ev) =>
+                                    updEstilo({ cursiva: ev.target.checked })
+                                  }
+                                  className="w-4 h-4 accent-blue-500"
+                                />
+                                Cursiva
+                              </label>
 
-    <label className="flex items-center gap-2 text-xs text-gray-300">
-      <input
-        type="checkbox"
-        checked={!!e.mayusculas}
-        onChange={(ev) => updEstilo({ mayusculas: ev.target.checked })}
-        className="w-4 h-4 accent-blue-500"
-      />
-      MAYÚSCULAS
-    </label>
-  </Grupo>
-)}
+                              <label className="flex items-center gap-2 text-xs text-gray-300">
+                                <input
+                                  type="checkbox"
+                                  checked={!!e.mayusculas}
+                                  onChange={(ev) =>
+                                    updEstilo({ mayusculas: ev.target.checked })
+                                  }
+                                  className="w-4 h-4 accent-blue-500"
+                                />
+                                MAYÚSCULAS
+                              </label>
+                            </Grupo>
+                          )}
                           {/* 📐 TAMAÑO */}
                           <Grupo titulo="📐 Tamaño">
                             <label className="block space-y-1">
@@ -2271,7 +2445,6 @@ export default function EditorPage() {
                               </label>
                             )}
                           </Grupo>
-
                           {/* 🎨 APARIENCIA */}
                           <Grupo titulo="🎨 Apariencia">
                             <label className="block space-y-1">
@@ -2283,9 +2456,7 @@ export default function EditorPage() {
                                   type="color"
                                   value={e.colorFondo || "#ffffff"}
                                   onChange={(ev) =>
-                                    updEstilo({
-                                      colorFondo: ev.target.value,
-                                    })
+                                    updEstilo({ colorFondo: ev.target.value })
                                   }
                                   className="h-9 w-14 rounded border border-gray-600 bg-gray-700 cursor-pointer"
                                 />
@@ -2294,9 +2465,7 @@ export default function EditorPage() {
                                 </span>
                                 {e.colorFondo && (
                                   <button
-                                    onClick={() =>
-                                      updEstilo({ colorFondo: null })
-                                    }
+                                    onClick={() => updEstilo({ colorFondo: null })}
                                     className="text-[10px] text-gray-500 hover:text-white underline"
                                   >
                                     quitar
@@ -2304,6 +2473,27 @@ export default function EditorPage() {
                                 )}
                               </div>
                             </label>
+
+                            {/* 👇 ESTE ES EL NUEVO INPUT BIEN UBICADO */}
+                            <label className="block space-y-1">
+                              <span className="text-gray-400 text-xs block">
+                                Color del texto
+                              </span>
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="color"
+                                  value={e.colorTexto || "#ffffff"}
+                                  onChange={(ev) =>
+                                    updEstilo({ colorTexto: ev.target.value })
+                                  }
+                                  className="h-9 w-14 rounded border border-gray-600 bg-gray-700 cursor-pointer"
+                                />
+                                <span className="text-gray-400 text-xs">
+                                  {e.colorTexto || "#ffffff"}
+                                </span>
+                              </div>
+                            </label>
+
                             <label className="block space-y-1">
                               <span className="text-gray-400 text-xs block">
                                 Opacidad (%)

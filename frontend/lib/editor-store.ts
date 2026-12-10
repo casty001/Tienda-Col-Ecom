@@ -24,31 +24,15 @@ function newId() {
 }
 
 function clonarPlantilla(p: Plantilla): Plantilla {
-  return {
-    version: p.version,
-    tema: { ...p.tema },
-    bloques: (p.bloques || []).map((b) => ({
-      id: b.id,
-      tipo: b.tipo,
-      props: { ...b.props },
-      estilos: b.estilos ? { ...b.estilos } : undefined,   // 👈 NUEVO
-    })),
+  return structuredClone({
+    ...p,
+    bloques: p.bloques || [],
     secciones: (p.secciones || []).map((s) => ({
-      id: s.id,
-      tipo: s.tipo,
-      nombre: s.nombre,
-      visible: s.visible,
-            colapsada: s.colapsada ?? false,   // 👈 ESTA LÍNEA FALTA
-
-      ajustes: { ...(s as any).ajustes },
-      bloques: s.bloques.map((b) => ({
-        id: b.id,
-        tipo: b.tipo,
-        props: { ...b.props },
-        estilos: b.estilos ? { ...b.estilos } : undefined,   // 👈 NUEVO
-      })),
+      ...s,
+      colapsada: s.colapsada ?? false,
+      ajustes: { ...(s.ajustes || {}) },
     })),
-  };
+  });
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -70,7 +54,7 @@ type EditorState = {
 
   // ─── Carga / guardado ───
   cargar: (p: Plantilla) => void;
-  marcarGuardado: () => void;
+  marcarGuardado: (guardada?: Plantilla) => void;
   hayCambios: () => boolean;
 
   // ─── Selección ───
@@ -127,7 +111,10 @@ const PLANTILLA_VACIA: Plantilla = {
 
 function conHistorial(state: EditorState, nuevaPlantilla: Plantilla) {
   return {
-    historial: [...state.historial.slice(-50), clonarPlantilla(state.plantilla)],
+    historial: [
+      ...state.historial.slice(-49),
+      clonarPlantilla(state.plantilla),
+    ],
     futuro: [],
     plantilla: nuevaPlantilla,
   };
@@ -166,10 +153,15 @@ export const useEditor = create<EditorState>((set, get) => ({
     });
   },
 
-  marcarGuardado: () => {
-    const state = get();
-    set({ original: clonarPlantilla(state.plantilla) });
-  },
+marcarGuardado: (guardada) => {
+  const state = get();
+
+  set({
+    original: clonarPlantilla(
+      guardada ?? state.plantilla
+    ),
+  });
+},
 
   hayCambios: () => {
     const { plantilla, original } = get();
@@ -203,11 +195,11 @@ export const useEditor = create<EditorState>((set, get) => ({
       }
     }
 
-    const nuevo: Bloque = {
-      id: newId(),
-      tipo,
-      props: { ...def.defaults },
-    };
+const nuevo: Bloque = {
+  id: newId(),
+  tipo,
+  props: structuredClone(def.defaults),
+};
 
     const nuevasSecciones = secciones.map((s) => {
       if (s.id !== seccionId) return s;
@@ -308,11 +300,10 @@ if (def && def.max > 0) {
       }
     }
 
-    const copia: Bloque = {
-      id: newId(),
-      tipo: original.tipo,
-      props: { ...original.props },
-    };
+const copia: Bloque = {
+  ...structuredClone(original),
+  id: newId(),
+};
 
     const nuevasSecciones = secciones.map((s) => {
       if (s.id !== seccion.id) return s;
@@ -354,30 +345,54 @@ if (def && def.max > 0) {
   // ──────────────────────────────────────────────────────────────
   // ACTUALIZAR PROPS DE UN BLOQUE (sin historial — se llama al escribir)
   // ──────────────────────────────────────────────────────────────
-  actualizarProps: (id, props) => {
-    const state = get();
-    const secciones = state.plantilla.secciones || [];
-    const nuevasSecciones = secciones.map((s) => ({
-      ...s,
-      bloques: s.bloques.map((b) =>
-        b.id === id ? { ...b, props: { ...b.props, ...props } } : b
-      ),
-    }));
-    set({ plantilla: { ...state.plantilla, secciones: nuevasSecciones } });
-  },
-  actualizarEstilosBloque: (id, estilos) => {
-    const state = get();
-    const secciones = state.plantilla.secciones || [];
-    const nuevasSecciones = secciones.map((s) => ({
-      ...s,
-      bloques: s.bloques.map((b) =>
-        b.id === id
-          ? { ...b, estilos: { ...(b.estilos || {}), ...estilos } }
-          : b
-      ),
-    }));
-    set({ plantilla: { ...state.plantilla, secciones: nuevasSecciones } });
-  },
+actualizarProps: (id, props) => {
+  const state = get();
+  const secciones = state.plantilla.secciones || [];
+
+  const nuevasSecciones = secciones.map((s) => ({
+    ...s,
+    bloques: s.bloques.map((b) =>
+      b.id === id
+        ? { ...b, props: { ...b.props, ...props } }
+        : b
+    ),
+  }));
+
+  set({
+    plantilla: {
+      ...state.plantilla,
+      secciones: nuevasSecciones,
+    },
+    futuro: [],
+  });
+},
+actualizarEstilosBloque: (id, estilos) => {
+  const state = get();
+  const secciones = state.plantilla.secciones || [];
+
+  const nuevasSecciones = secciones.map((s) => ({
+    ...s,
+    bloques: s.bloques.map((b) =>
+      b.id === id
+        ? {
+            ...b,
+            estilos: {
+              ...(b.estilos || {}),
+              ...estilos,
+            },
+          }
+        : b
+    ),
+  }));
+
+  set({
+    plantilla: {
+      ...state.plantilla,
+      secciones: nuevasSecciones,
+    },
+    futuro: [],
+  });
+},
   // ──────────────────────────────────────────────────────────────
   // SECCIONES
   // ──────────────────────────────────────────────────────────────
@@ -386,8 +401,10 @@ if (def && def.max > 0) {
     const secciones = (state.plantilla.secciones || []).map((s) =>
       s.id === id ? { ...s, nombre } : s
     );
-    set({ plantilla: { ...state.plantilla, secciones } });
-  },
+set({
+  plantilla: { ...state.plantilla, secciones },
+  futuro: [],
+});  },
 
   toggleVisibleSeccion: (id) => {
     const state = get();
@@ -454,11 +471,21 @@ if (def && def.max > 0) {
 
     const nuevas = secciones.filter((s) => s.id !== id);
 
-    set({
-      ...conHistorial(state, { ...state.plantilla, secciones: nuevas }),
-      seccionSeleccionada:
-        state.seccionSeleccionada === id ? null : state.seccionSeleccionada,
-    });
+set({
+  ...conHistorial(state, {
+    ...state.plantilla,
+    secciones: nuevas,
+  }),
+  seleccionado: seccion.bloques.some(
+    (b) => b.id === state.seleccionado
+  )
+    ? null
+    : state.seleccionado,
+  seccionSeleccionada:
+    state.seccionSeleccionada === id
+      ? null
+      : state.seccionSeleccionada,
+});
   },
 
   // ──────────────────────────────────────────────────────────────
@@ -473,25 +500,27 @@ if (def && def.max > 0) {
     const original = secciones[index];
 
     // Clonar con IDs nuevos
-    const copia: Seccion = {
-      ...original,
-      id: newId(),
-      nombre: `${original.nombre} (copia)`,
-      bloques: original.bloques.map((b) => ({
-        ...b,
-        id: newId(),
-        props: { ...b.props },
-        estilos: b.estilos ? { ...b.estilos } : undefined,
-      })),
-    };
+const copia: Seccion = {
+  ...structuredClone(original),
+  id: newId(),
+  nombre: `${original.nombre} (copia)`,
+  bloques: original.bloques.map((b) => ({
+    ...structuredClone(b),
+    id: newId(),
+  })),
+};
 
-    const nuevas = [...secciones];
-    nuevas.splice(index + 1, 0, copia);
+const nuevas = [...secciones];
+nuevas.splice(index + 1, 0, copia);
 
-    set({
-      ...conHistorial(state, { ...state.plantilla, secciones: nuevas }),
-      seccionSeleccionada: copia.id,
-    });
+set({
+  ...conHistorial(state, {
+    ...state.plantilla,
+    secciones: nuevas,
+  }),
+  seccionSeleccionada: copia.id,
+  seleccionado: null,
+});
   },
 
   // ──────────────────────────────────────────────────────────────
@@ -514,15 +543,17 @@ if (def && def.max > 0) {
   // ──────────────────────────────────────────────────────────────
   // TEMA
   // ──────────────────────────────────────────────────────────────
-  actualizarTema: (tema) => {
-    const state = get();
-    set({
-      plantilla: {
-        ...state.plantilla,
-        tema: { ...state.plantilla.tema, ...tema },
-      },
-    });
-  },
+actualizarTema: (tema) => {
+  const state = get();
+
+  set({
+    plantilla: {
+      ...state.plantilla,
+      tema: { ...state.plantilla.tema, ...tema },
+    },
+    futuro: [],
+  });
+},
 
   // ──────────────────────────────────────────────────────────────
   // HISTORIAL

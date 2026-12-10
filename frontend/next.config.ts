@@ -9,6 +9,10 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  experimental: {
+    // 👇 Aumenta el límite del proxy a 100 MB para permitir videos
+    proxyClientMaxBodySize: '100mb',
+  },
 }
 
 export default nextConfig

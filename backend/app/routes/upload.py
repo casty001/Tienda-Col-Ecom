@@ -45,3 +45,33 @@ async def subir_imagen(
         "url": result["secure_url"],
         "public_id": result["public_id"]
     }
+@router.post("/video")
+async def subir_video(
+    file: UploadFile = File(...),
+    user=Depends(verificar_admin)
+):
+    # Validar que sea video
+    if not file.content_type.startswith("video/"):
+        return {"ok": False, "error": "El archivo debe ser un video"}
+
+    try:
+        # Subir a Cloudinary con optimización automática
+        result = cloudinary.uploader.upload(
+            file.file,
+            resource_type="video", # 👈 Clave para videos
+            folder="tienda_drop/videos",
+            eager=[
+                # Cloudinary comprime y genera una versión mp4 optimizada
+                {"quality": "auto", "fetch_format": "mp4", "width": 800, "crop": "limit"}
+            ],
+            eager_async=False # Esperar a que se procese la transformación
+        )
+
+        return {
+            "ok": True,
+            "url": result["secure_url"],
+            "public_id": result["public_id"]
+        }
+    except Exception as e:
+        print(f"Error subiendo video: {e}")
+        return {"ok": False, "error": str(e)}

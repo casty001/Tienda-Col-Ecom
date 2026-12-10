@@ -22,6 +22,7 @@ export type EstilosBloque = {
 
   // 🎨 Apariencia
   colorFondo?: string | null; // null = sin fondo
+    colorTexto?: string | null; // 👈 AÑADIR ESTA LÍNEA
   opacidad?: number; // 0-100
 
   // 🔲 Bordes
@@ -203,7 +204,10 @@ function isColorClaro(hex: string): boolean {
 // ═══════════════════════════════════════════════════════════════
 
 function normalizarColores(bloque: Bloque): Bloque {
-  if (!bloque.estilos?.colorFondo && bloque.props) {
+  if (
+  bloque.estilos?.colorFondo === undefined &&
+  bloque.props
+) {
     const colorProp =
       bloque.tipo === "banner_contador"
         ? bloque.props.colorBanner
@@ -562,18 +566,18 @@ function BotonComprar({
     <button
       onClick={() => onComprar?.(opcionSeleccionada)}
       className="mx-auto flex items-center justify-center gap-3 text-white font-extrabold uppercase shadow-lg relative overflow-hidden btn-shake hover:scale-[1.01] transition"
-      style={{
-        ...buttonStyle,
-        paddingTop: buttonStyle.paddingTop || "16px",
-        paddingBottom: buttonStyle.paddingBottom || "16px",
-        paddingLeft: buttonStyle.paddingLeft || "24px",
-        paddingRight: buttonStyle.paddingRight || "24px",
-        borderRadius: buttonStyle.borderRadius || "6px",
-        width: buttonStyle.width || "90%",
-        marginTop: buttonStyle.marginTop || "24px",
-        marginBottom: buttonStyle.marginBottom || "24px",
-        lineHeight: aplicarTipografia(estilos).lineHeight, // 👈 hereda el lineHeight
-      }}
+ style={{
+  ...buttonStyle,
+  paddingTop: buttonStyle.paddingTop ?? "16px",
+  paddingBottom: buttonStyle.paddingBottom ?? "16px",
+  paddingLeft: buttonStyle.paddingLeft ?? "24px",
+  paddingRight: buttonStyle.paddingRight ?? "24px",
+  borderRadius: buttonStyle.borderRadius ?? "6px",
+  width: buttonStyle.width ?? "90%",
+  marginTop: buttonStyle.marginTop ?? "24px",
+  marginBottom: buttonStyle.marginBottom ?? "24px",
+  lineHeight: aplicarTipografia(estilos).lineHeight,
+}}
     >
       {svgCarrito}
       <div className="flex flex-col leading-tight">
@@ -1156,280 +1160,92 @@ function Faqs({
 }
 function Resenas({
   titulo,
-  promedio,
-  totalResenas,
-  mostrarBotonResena,
-  textoBotonResena,
-  colorAcento,
-  colorEstrella,
-  colorBarra,
-  colorBarraFondo,
-  distribucion,
   items,
   estilos = {},
 }: any) {
-  const listaDistribucion = Array.isArray(distribucion) ? distribucion : [];
   const listaItems = Array.isArray(items) ? items : [];
+  if (listaItems.length === 0) return null;
 
-  // No renderizar si no hay nada
-  if (listaDistribucion.length === 0 && listaItems.length === 0) return null;
+  // ─── CONECTAMOS TODO AL PANEL DE ESTILOS ───
+  const colorFondoTarjeta = estilos.colorFondo || "#1e3a8a"; // Azul oscuro por defecto
+  const esClaro = isColorClaro(colorFondoTarjeta);
+  const colorTexto = estilos.colorTexto || (esClaro ? "#121212" : "#ffffff");
+
+  const align = estilos.alineacion || "izq";
+  const textAlign = align === "izq" ? "left" : align === "der" ? "right" : "center";
 
   const sectionStyle: React.CSSProperties = {
     ...aplicarTipografia(estilos),
-    backgroundColor: estilos.colorFondo || "#ffffff",
+    backgroundColor: estilos.fondoSeccion || "transparent", 
     paddingTop: estilos.paddingArriba ? `${estilos.paddingArriba}px` : "24px",
     paddingBottom: estilos.paddingAbajo ? `${estilos.paddingAbajo}px` : "24px",
-    paddingLeft: estilos.paddingLados ? `${estilos.paddingLados}px` : "20px",
-    paddingRight: estilos.paddingLados ? `${estilos.paddingLados}px` : "20px",
+    paddingLeft: estilos.paddingLados ? `${estilos.paddingLados}px` : "0px",
+    paddingRight: estilos.paddingLados ? `${estilos.paddingLados}px` : "0px",
     marginTop: estilos.marginArriba ? `${estilos.marginArriba}px` : undefined,
     marginBottom: estilos.marginAbajo ? `${estilos.marginAbajo}px` : undefined,
-    borderRadius: estilos.radioEsquinas ? `${estilos.radioEsquinas}px` : undefined,
-    opacity:
-      estilos.opacidad !== undefined && estilos.opacidad < 100
-        ? estilos.opacidad / 100
-        : undefined,
   };
-
-  const acento = colorAcento || "#1b5e20";
-  const estrellaColor = colorEstrella || acento;
-  const barraColor = colorBarra || "#84cc16";
-  const barraFondo = colorBarraFondo || "#ecfccb";
-  const fondo = estilos.colorFondo || "#ffffff";
-  const esClaro = isColorClaro(fondo);
-  const colorTexto = esClaro ? "#121212" : "#ffffff";
-  const colorTextoSuave = esClaro ? "#6b7280" : "rgba(255,255,255,0.65)";
-  const colorBorde = esClaro ? "#e5e7eb" : "rgba(255,255,255,0.15)";
-  const colorTarjeta = esClaro ? "#ffffff" : "rgba(255,255,255,0.03)";
-
-  const fontBase = estilos.tamanoFuente || 15;
-
-  // 👇 Usar la distribución MANUAL del admin
-const distribucionFinal = listaDistribucion.length > 0
-  ? [...listaDistribucion].sort((a, b) => b.estrellas - a.estrellas)
-  : [
-      { estrellas: 5, cantidad: 0 },
-      { estrellas: 4, cantidad: 0 },
-      { estrellas: 3, cantidad: 0 },
-      { estrellas: 2, cantidad: 0 },
-      { estrellas: 1, cantidad: 0 },
-    ];
-
-  const maxCantidad = Math.max(...distribucionFinal.map((d) => d.cantidad || 0), 1);
-
-  // Suma de la distribución manual
-  const sumaTotal = distribucionFinal.reduce((acc, d) => acc + (d.cantidad || 0), 0);
-  const totalMostrar = totalResenas || sumaTotal;
 
   return (
     <section style={sectionStyle}>
+      {titulo && (
+        <h2
+          style={{
+            fontSize: estilos.tamanoFuente ? `${estilos.tamanoFuente * 1.5}px` : "24px",
+            fontWeight: estilos.pesoFuente === "normal" ? 400 : estilos.pesoFuente === "bold" ? 700 : 900,
+            fontStyle: estilos.cursiva ? "italic" : undefined,
+            textTransform: estilos.mayusculas ? "uppercase" : undefined,
+            color: colorTexto, 
+            margin: "0 0 24px 0",
+            textAlign: textAlign,
+          }}
+        >
+          {titulo}
+        </h2>
+      )}
+
       <div
-        style={{
-          border: `1px solid ${colorBorde}`,
-          borderRadius: "16px",
-          padding: "24px 20px",
-          backgroundColor: colorTarjeta,
-        }}
+        className="flex overflow-x-auto gap-4 px-6 pb-6 snap-x snap-mandatory"
+        style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
       >
-        {titulo && (
-          <h2
-            style={{
-              fontSize: `${fontBase * 1.5}px`,
-              fontWeight: 900,
-              color: acento,
-              margin: "0 0 16px 0",
-              lineHeight: 1.2,
-            }}
-          >
-            {titulo}
-          </h2>
-        )}
+        {listaItems.map((r: any, i: number) => {
+          const puntuacion = Math.min(5, Math.max(1, Number(r.estrellas || 5)));
+          return (
+            <div
+              key={i}
+              className="flex-shrink-0 snap-center rounded-2xl p-6 flex flex-col justify-between"
+              style={{
+                width: "300px",
+                backgroundColor: colorFondoTarjeta, 
+                boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1)",
+                fontSize: estilos.tamanoFuente ? `${estilos.tamanoFuente * 0.9}px` : "16px",
+                fontStyle: estilos.cursiva ? "italic" : undefined,
+                opacity: estilos.opacidad !== undefined && estilos.opacidad < 100 ? estilos.opacidad / 100 : undefined,
+              }}
+            >
+              <p style={{ color: colorTexto, lineHeight: estilos.interlineado ?? 1.5, margin: "0 0 20px 0" }}>
+                "{r.texto}"
+              </p>
 
-        {/* PROMEDIO + ESTRELLAS */}
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "8px" }}>
-          <div style={{ display: "flex", gap: "4px" }}>
-            {[1, 2, 3, 4, 5].map((n) => (
-              <span key={"prom-" + n} style={{ fontSize: `${fontBase * 1.6}px`, color: estrellaColor, lineHeight: 1 }}>
-                ★
-              </span>
-            ))}
-          </div>
-          <span style={{ fontSize: `${fontBase * 1.5}px`, fontWeight: 900, color: acento }}>
-            {promedio || "4.9"} de 5
-          </span>
-        </div>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span style={{ fontSize: "16px" }}>✅</span>
+                  <span style={{ fontSize: "14px", fontWeight: 700, color: colorTexto }}>
+                    {r.nombre || "Cliente verificado"}
+                  </span>
+                </div>
 
-        <p style={{ fontSize: `${fontBase * 0.95}px`, color: colorTextoSuave, margin: "0 0 24px 0" }}>
-          Basado en {totalMostrar} clientes verificados
-        </p>
-
-        {/* DISTRIBUCIÓN MANUAL */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginBottom: "24px" }}>
-          {distribucionFinal.map(({ estrellas, cantidad }, idx) => {
-            const porcentaje = ((cantidad || 0) / maxCantidad) * 100;
-            return (
-              <div
-                key={"dist-" + estrellas + "-" + idx}
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "80px 1fr 40px",
-                  alignItems: "center",
-                  gap: "12px",
-                }}
-              >
-                {/* Estrellas */}
                 <div style={{ display: "flex", gap: "2px" }}>
                   {[1, 2, 3, 4, 5].map((n) => (
-                    <span
-                      key={"fila-" + estrellas + "-" + n}
-                      style={{
-                        fontSize: `${fontBase * 0.9}px`,
-                        color: n <= estrellas ? estrellaColor : "#e5e7eb",
-                        lineHeight: 1,
-                      }}
-                    >
+                    <span key={n} style={{ fontSize: "16px", color: n <= puntuacion ? "#fbbf24" : "rgba(255,255,255,0.3)" }}>
                       ★
                     </span>
                   ))}
                 </div>
-
-                {/* Barra */}
-                <div
-                  style={{
-                    height: "12px",
-                    backgroundColor: barraFondo,
-                    borderRadius: "9999px",
-                    overflow: "hidden",
-                    position: "relative",
-                  }}
-                >
-                  <div
-                    style={{
-                      width: `${Math.max(porcentaje, cantidad > 0 ? 4 : 0)}%`,
-                      height: "100%",
-                      backgroundColor: barraColor,
-                      borderRadius: "9999px",
-                      transition: "width 0.3s ease",
-                    }}
-                  />
-                </div>
-
-                {/* Cantidad */}
-                <span
-                  style={{
-                    fontSize: `${fontBase * 1.05}px`,
-                    fontWeight: 800,
-                    color: acento,
-                    textAlign: "right",
-                  }}
-                >
-                  {cantidad || 0}
-                </span>
               </div>
-            );
-          })}
-        </div>
-
-        {/* BOTÓN ESCRIBIR RESEÑA */}
-        {mostrarBotonResena !== false && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              // Solo demo, no guarda nada
-            }}
-            style={{
-              width: "100%",
-              padding: "16px",
-              backgroundColor: acento,
-              color: "#ffffff",
-              border: "none",
-              borderRadius: "10px",
-              fontSize: `${fontBase * 1.05}px`,
-              fontWeight: 700,
-              cursor: "pointer",
-              transition: "opacity 0.2s",
-            }}
-          >
-            {textoBotonResena || "Escribir una reseña"}
-          </button>
-        )}
+            </div>
+          );
+        })}
       </div>
-
-      {/* LISTADO DE RESEÑAS */}
-      {listaItems.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "20px" }}>
-          {listaItems.map((r: any, i: number) => {
-            const puntuacion = Math.min(5, Math.max(1, Number(r.estrellas || 5)));
-            return (
-              <div
-                key={i}
-                style={{
-                  border: `1px solid ${colorBorde}`,
-                  borderRadius: "16px",
-                  padding: "20px",
-                  backgroundColor: colorTarjeta,
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: "10px",
-                  }}
-                >
-                  <div style={{ display: "flex", gap: "3px" }}>
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <span
-                        key={"resena-" + i + "-" + n}
-                        style={{
-                          fontSize: `${fontBase * 1.1}px`,
-                          color: n <= puntuacion ? estrellaColor : "#e5e7eb",
-                          lineHeight: 1,
-                        }}
-                      >
-                        ★
-                      </span>
-                    ))}
-                  </div>
-                  {r.fecha && (
-                    <span style={{ fontSize: `${fontBase * 0.85}px`, color: colorTextoSuave }}>
-                      {r.fecha}
-                    </span>
-                  )}
-                </div>
-
-                {r.titulo && (
-                  <h3
-                    style={{
-                      fontSize: `${fontBase * 1.1}px`,
-                      fontWeight: 800,
-                      color: colorTexto,
-                      margin: "0 0 8px 0",
-                      lineHeight: 1.35,
-                    }}
-                  >
-                    {r.titulo}
-                  </h3>
-                )}
-
-                {r.texto && (
-                  <p
-                    style={{
-                      fontSize: `${fontBase}px`,
-                      color: colorTextoSuave,
-                      margin: 0,
-                      lineHeight: 1.55,
-                    }}
-                  >
-                    {r.texto}
-                  </p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
     </section>
   );
 }
@@ -1746,17 +1562,19 @@ function TablaComparativa({
                     <path d="M5 12l5 5L20 7" />
                   </svg>
                 </span>
-                <span
-                  style={{
-                    fontSize: `${fontBase}px`,
-                    fontWeight: 800,
-                    color: "#121212",
-                    lineHeight: 1.3,
-                    textAlign: "left",
-                  }}
-                >
-                  {fila.texto}
-                </span>
+<span
+  style={{
+    fontSize: `${fontBase}px`,
+    fontWeight: 800,
+    color: "#121212",
+    lineHeight: 1.3,
+    textAlign: "left",
+    wordBreak: "break-word",      // 👈 ESTO HACE QUE EL TEXTO BAJE DE LÍNEA
+    overflowWrap: "anywhere",     // 👈 ESTO FUERZA EL CORTE
+  }}
+>
+  {fila.texto}
+</span>
               </div>
 
               {/* Columna competencia: X gris */}
@@ -1966,7 +1784,146 @@ ${precioAntes.toLocaleString('es-CO')}
     </section>
   );
 }
+function VideosTestimonios({
+  subtitulo,
+  titulo,
+  items,
+  estilos = {},
+}: any) {
+  const lista = Array.isArray(items) ? items : [];
 
+  const sectionStyle: React.CSSProperties = {
+    ...aplicarTipografia(estilos),
+    backgroundColor: estilos.colorFondo || "#0f1714",
+    paddingTop: estilos.paddingArriba ? `${estilos.paddingArriba}px` : "32px",
+    paddingBottom: estilos.paddingAbajo ? `${estilos.paddingAbajo}px` : "32px",
+    paddingLeft: estilos.paddingLados ? `${estilos.paddingLados}px` : "0px",
+    paddingRight: estilos.paddingLados ? `${estilos.paddingLados}px` : "0px",
+    marginTop: estilos.marginArriba ? `${estilos.marginArriba}px` : undefined,
+    marginBottom: estilos.marginAbajo ? `${estilos.marginAbajo}px` : undefined,
+  };
+
+  const fondo = estilos.colorFondo || "#0f1714";
+  const esClaro = isColorClaro(fondo);
+  const colorTexto = estilos.colorTexto || (esClaro ? "#121212" : "#ffffff");
+
+  // Tamaños más grandes y proporcionales
+  const fontBase = estilos.tamanoFuente || 18;
+
+  return (
+    <section style={sectionStyle}>
+      <div className="text-center px-6 mb-8">
+        {subtitulo && (
+          <p
+            style={{
+              fontSize: `${fontBase * 0.85}px`,
+              fontWeight: 800,
+              color: colorTexto,
+              opacity: 0.8,
+              textTransform: "uppercase",
+              letterSpacing: "1.5px",
+              marginBottom: "10px",
+            }}
+          >
+            {subtitulo}
+          </p>
+        )}
+        {titulo && (
+          <h2
+            style={{
+              fontSize: `${fontBase * 2.2}px`,
+              fontWeight: 900,
+              color: colorTexto,
+              margin: 0,
+              lineHeight: 1.1,
+            }}
+          >
+            {titulo}
+          </h2>
+        )}
+      </div>
+
+      {/* Carrusel de Videos */}
+      <div 
+        className="flex overflow-x-auto gap-5 px-6 pb-6 snap-x snap-mandatory" 
+        style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+      >
+        {lista.map((item: any, i: number) => {
+          if (!item.videoUrl) return null;
+          
+          const esMp4 = item.videoUrl.includes(".mp4") || item.videoUrl.includes("cloudinary.com/video");
+
+          return (
+            <div
+              key={i}
+              className="relative flex-shrink-0 snap-center rounded-2xl overflow-hidden shadow-2xl"
+              style={{
+                width: "240px",  // Un poco más ancho
+                height: "420px", // Un poco más alto
+                backgroundColor: "#111", // Fondo oscuro sólido
+                border: "2px solid rgba(255,255,255,0.1)", // Borde sutil
+              }}
+            >
+              {esMp4 ? (
+                <video
+                  // 👇 Optimización de Cloudinary
+                  src={item.videoUrl.replace(
+                    "/video/upload/",
+                    "/video/upload/q_auto,f_auto,w_600/"
+                  )}
+                  className="w-full h-full object-cover"
+                  controls
+                  playsInline
+                  preload="metadata"
+                  // 👇 Fondo oscuro mientras carga
+                  style={{ backgroundColor: "#111" }} 
+                />
+              ) : (
+                <img
+                  src={item.videoUrl}
+                  alt={item.nombre || "Testimonio"}
+                  className="w-full h-full object-cover"
+                />
+              )}
+
+              {/* Etiqueta con el nombre */}
+              {item.nombre && (
+                <div className="absolute top-4 left-4 z-10">
+                  <span
+                    className="px-3 py-1.5 rounded-full text-xs font-bold shadow-md"
+                    style={{
+                      backgroundColor: "rgba(0,0,0,0.8)",
+                      color: "#ffffff",
+                      border: "1px solid rgba(255,255,255,0.2)",
+                      backdropFilter: "blur(4px)",
+                    }}
+                  >
+                    {item.nombre}
+                  </span>
+                </div>
+              )}
+
+              {/* Botón de "Toca para oír" */}
+              <div className="absolute bottom-4 left-0 right-0 flex justify-center z-10">
+                <div
+                  className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold shadow-md"
+                  style={{
+                    backgroundColor: "rgba(0,0,0,0.7)",
+                    color: "#ffffff",
+                    backdropFilter: "blur(6px)",
+                    border: "1px solid rgba(255,255,255,0.1)",
+                  }}
+                >
+                  <span className="text-sm">🔊</span> Toca para oír
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 // ═══════════════════════════════════════════════════════════════
 // REGISTRY — fuente única de verdad
 // ═══════════════════════════════════════════════════════════════
@@ -1986,7 +1943,33 @@ export const BLOQUES: Record<string, BloqueDef> = {
     ],
     Render: BannerContador,
   },
-
+  videos_testimonios: {
+    nombre: "Videos de testimonios",
+    icono: "🎥",
+    max: 2,
+    defaults: {
+      subtitulo: "subtitulo",
+      titulo: "titulo",
+      items: [
+        { nombre: "Nombre", videoUrl: "" },
+        { nombre: "Nombre", videoUrl: "" },
+        { nombre: "Nombre", videoUrl: "" },
+      ],
+    },
+    schema: [
+      { key: "subtitulo", label: "Subtítulo superior", tipo: "text" },
+      { key: "titulo", label: "Título principal", tipo: "text" },
+      { key: "items", label: "Videos y Nombres", tipo: "repeater" },
+    ],
+    aplicaEstilos: [
+      "tipografia",
+      "apariencia",
+      "bordes",
+      "relleno",
+      "margen",
+    ],
+    Render: VideosTestimonios,
+  },
   barra_estrellas: {
     nombre: "Barra de estrellas",
     icono: "⭐",
@@ -2194,62 +2177,39 @@ export const BLOQUES: Record<string, BloqueDef> = {
   Render: Faqs,
 },
 
-resenas: {
-  nombre: "Reseñas",
-  icono: "🌟",
-  max: 2,
-  defaults: {
-    titulo: "Opiniones y Resultados Reales",
-    promedio: 4.9,
-    totalResenas: 48,
-    mostrarBotonResena: true,
-    textoBotonResena: "Escribir una reseña",
-    colorAcento: "#1b5e20",
-    colorEstrella: "#1b5e20",
-    colorBarra: "#84cc16",
-    colorBarraFondo: "#ecfccb",
-    // 👇 NUEVO: distribución manual
-    distribucion: [
-      { estrellas: 5, cantidad: 43 },
-      { estrellas: 4, cantidad: 5 },
-      { estrellas: 3, cantidad: 0 },
-      { estrellas: 2, cantidad: 0 },
-      { estrellas: 1, cantidad: 0 },
+  resenas: {
+    nombre: "Reseñas",
+    icono: "🌟",
+    max: 2,
+    defaults: {
+      titulo: "Opiniones y Resultados Reales",
+      items: [
+        {
+          nombre: "Carolina P.",
+          estrellas: 5,
+          texto: "Lidiaba con acné en la espalda. En quince días secó los granos activos y mi piel luce limpia. Excelente.",
+        },
+        {
+          nombre: "Andrés M.",
+          estrellas: 5,
+          texto: "Increíble la rapidez con la que llegó y la calidad del producto. Totalmente recomendado.",
+        },
+      ],
+    },
+    schema: [
+      { key: "titulo", label: "Título de la sección", tipo: "text" },
+      { key: "items", label: "Reseñas individuales", tipo: "repeater" },
     ],
-    items: [
-      {
-        estrellas: 5,
-        titulo: "Mi piel recuperó la firmeza que ninguna crema le dio",
-        texto:
-          "Tengo 44 años y llevaba meses notando el rostro cansado y con pérdida de tonicidad en los pómulos. A las 3 semanas de tomar las 2 cápsulas diarias la diferencia frente al espejo es impresionante: la piel se ve tensa, hidratada y con una luz que no tenía hace años.",
-        fecha: "Hace 3 días",
-      },
-      {
-        estrellas: 5,
-        titulo: "Resultados visibles en menos de un mes",
-        texto:
-          "Llevo 5 semanas usándolo y las líneas de expresión alrededor de los ojos se han suavizado bastante. Lo recomiendo 100%.",
-        fecha: "Hace 1 semana",
-      },
+    aplicaEstilos: [
+      "tipografia", 
+      "apariencia", 
+      "bordes", 
+      "relleno", 
+      "margen", 
+      "alineacion"
     ],
+    Render: Resenas,
   },
-  schema: [
-    { key: "titulo", label: "Título", tipo: "text" },
-    { key: "promedio", label: "Promedio (ej: 4.9)", tipo: "number" },
-    { key: "totalResenas", label: "Total de reseñas", tipo: "number" },
-    { key: "mostrarBotonResena", label: "Mostrar botón 'Escribir reseña'", tipo: "toggle" },
-    { key: "textoBotonResena", label: "Texto del botón", tipo: "text" },
-    { key: "colorAcento", label: "🎨 Color de acento (verde oscuro)", tipo: "color" },
-    { key: "colorEstrella", label: "🎨 Color de las estrellas", tipo: "color" },
-    { key: "colorBarra", label: "🎨 Color de las barras", tipo: "color" },
-    { key: "colorBarraFondo", label: "🎨 Color de fondo de las barras", tipo: "color" },
-    // 👇 NUEVO: el repeater de distribución
-    { key: "distribucion", label: "Distribución de estrellas (5 a 1)", tipo: "repeater" },
-    { key: "items", label: "Reseñas individuales", tipo: "repeater" },
-  ],
-  aplicaEstilos: ["tipografia", "apariencia", "bordes", "relleno", "margen"],
-  Render: Resenas,
-},
   beneficios_numerados: {
     nombre: "Beneficios numerados",
     icono: "🔢",
@@ -2518,7 +2478,7 @@ export const TIPOS_SECCION: Record<TipoSeccion, SeccionDef> = {
     tipo: "testimonios",
     nombre: "Testimonios",
     icono: "⭐",
-    bloquesPermitidos: ["prueba_social", "resenas"],
+    bloquesPermitidos: ["prueba_social", "resenas", "videos_testimonios"], // 👈 AÑADIR videos_testimonios
     fija: false,
     color: "#8b5cf6",
   },
@@ -2883,8 +2843,7 @@ function SelectorUnidades({
                     ...estilosTipografia,
                   }}
                 >
-                  ${Number(op.precio || 0).toFixed(2)}
-                </div>
+                  ${Number(op.precio || 0).toLocaleString("es-CO")}                </div>
 
                 {/* Badge MEJOR OFERTA */}
                 {op.badge && (
@@ -3019,8 +2978,7 @@ function SelectorUnidades({
                           ...estilosTipografia,
                         }}
                       >
-                        ${precioAntes.toFixed(2)}
-                      </span>
+                        ${precioAntes.toLocaleString("es-CO")}                      </span>
                     )}
                     <span
                       style={{
@@ -3030,7 +2988,7 @@ function SelectorUnidades({
                         ...estilosTipografia,
                       }}
                     >
-                      ${precio.toFixed(2)}
+                      ${precio.toLocaleString("es-CO")}
                     </span>
                   </div>
                 </div>
@@ -3178,20 +3136,20 @@ export function ProductRenderer({
   bloqueHover?: string | null;
   seleccionado?: string | null;
 }) {
-  if (!plantilla) return null;
+const plantillaMemo = useMemo(
+  () => plantilla ? migrarASecciones(plantilla) : null,
+  [plantilla]
+);
 
-  // 👇 Normalizar: si tiene secciones las usa, si no migra los bloques planos
- const plantillaNormalizada = useMemo(
-    () => migrarASecciones(plantilla),
-    [plantilla]
-  );
+if (!plantillaMemo) return null;
+
+const plantillaNormalizada: Plantilla = plantillaMemo;
     const precio = Number(producto?.precio || 0);
   const nav = plantillaNormalizada.tema?.nav ?? NAV_DEFAULT; // 👈 NUEVO
-  const tema = plantillaNormalizada.tema; // 👈 AQUÍ, junto a nav
+  const tema = plantillaNormalizada.tema; 
 
   // Función que renderiza un bloque
-  function renderBloque(bOriginal: Bloque) {
-    const b = normalizarAlineacion(normalizarColores(bOriginal)); // 👈 NUEVO
+function renderBloque(b: Bloque) {
     const def = BLOQUES[b.tipo];
     if (!def) return null;
 
@@ -3242,8 +3200,10 @@ export function ProductRenderer({
         <div
           key={b.id}
           data-bloque-id={b.id}
-          style={{ position: "relative" }}
-          onMouseEnter={() => {
+style={{
+  position: "relative",
+  opacity: b.estilos?.oculto ? 0.35 : 1,
+}}          onMouseEnter={() => {
             window.parent.postMessage(
               { type: "BLOQUE_HOVER", id: b.id },
               window.location.origin,
@@ -3286,16 +3246,27 @@ export function ProductRenderer({
   if (secciones.length === 0) return null;
 
   // 👇 NUEVO: id del primer hero_imagen de toda la plantilla (para priority)
-  const primerHeroImagenId = secciones
-    .flatMap((s) => s.bloques)
-    .find((b) => b.tipo === "hero_imagen")?.id;
+const primerHeroImagenId = secciones
+  .filter((s) => s.visible)
+  .flatMap((s) => s.bloques)
+  .find(
+    (b) =>
+      b.tipo === "hero_imagen" &&
+      !b.estilos?.oculto &&
+      b.props?.url
+  )?.id;
 
   // Detectar si hay algún botón flotante activo
-  const hayBotonFlotante = secciones.some((s) =>
+const hayBotonFlotante = secciones.some(
+  (s) =>
+    s.visible &&
     s.bloques.some(
-      (b) => b.tipo === "boton_comprar" && b.props.flotante === true,
-    ),
-  );
+      (b) =>
+        b.tipo === "boton_comprar" &&
+        b.props.flotante === true &&
+        (modo === "editor" || !b.estilos?.oculto)
+    )
+);
 
   return (
     <div
