@@ -24,8 +24,10 @@ def enviar_purchase_meta(pedido: dict, request_meta: dict = None):
 
     telefono = str(pedido.get("telefono", ""))
     telefono = ''.join(filter(str.isdigit, telefono)).lstrip("0")
-    if not telefono.startswith("593"):
-        telefono = f"593{telefono}"
+    
+    # 👇 CORRECCIÓN COLOMBIA: Validamos que tenga el prefijo 57 (Colombia)
+    if not telefono.startswith("57"):
+        telefono = f"57{telefono}"
 
     nombre_completo = str(pedido.get("nombre", "")).strip()
     partes_nombre = nombre_completo.split(" ")
@@ -52,7 +54,8 @@ def enviar_purchase_meta(pedido: dict, request_meta: dict = None):
     if departamento:
         user_data["st"] = [hash_sha256(departamento)]
 
-    user_data["country"] = [hash_sha256("ec")]
+    # 👇 CORRECCIÓN COLOMBIA: Cambiamos "ec" por "co"
+    user_data["country"] = [hash_sha256("co")]
 
     if pedido.get("fbp"):
         user_data["fbp"] = pedido.get("fbp")
@@ -73,7 +76,8 @@ def enviar_purchase_meta(pedido: dict, request_meta: dict = None):
                 "event_source_url": pedido.get("url", ""),
                 "user_data": user_data,
                 "custom_data": {
-                    "currency": "USD",
+                    # 👇 CORRECCIÓN: Si vendes en pesos, cambia "USD" por "COP"
+                    "currency": "COP", 
                     "value": float(pedido.get("precio") or 0),
                     "content_ids": [pedido.get("productoId")],
                     "content_name": pedido.get("productoNombre"),

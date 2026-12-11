@@ -167,7 +167,7 @@ export default function ProductoClient({
             content_type: "product",
             content_name: producto.nombre,
             value: Number(producto.precio || 0),
-            currency: "USD",
+            currency: "COP",
           });
         }
       }
@@ -200,7 +200,7 @@ export default function ProductoClient({
             },
           ],
           value: Number(producto.precio || 0),
-          currency: "USD",
+          currency: "COP",
         });
       }
 
@@ -211,7 +211,7 @@ export default function ProductoClient({
           content_type: "product",
           content_name: producto.nombre,
           value: Number(producto.precio || 0),
-          currency: "USD",
+          currency: "COP",
         });
       }
     }
@@ -314,7 +314,7 @@ currency: "COP",
               content_type: "product",
               content_name: producto.nombre,
               value: Number(precioTotal || 0),
-              currency: "USD",
+              currency: "COP",
             },
             { eventID: eventId },
           );
