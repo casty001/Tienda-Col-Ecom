@@ -7,41 +7,27 @@ const datosPais = {
   nombre: "Colombia",
   moneda: "COP",
   simbolo: "$",
-  regiones: [
-    "Amazonas",
+    regiones: [
     "Antioquia",
-    "Arauca",
     "Atlántico",
-    "Bolívar",
-    "Boyacá",
-    "Caldas",
-    "Caquetá",
-    "Casanare",
-    "Cauca",
     "Cesar",
-    "Chocó",
     "Córdoba",
-    "Cundinamarca",
-    "Guainía",
-    "Guaviare",
     "Huila",
-    "La Guajira",
     "Magdalena",
     "Meta",
-    "Nariño",
     "Norte de Santander",
-    "Putumayo",
     "Quindío",
     "Risaralda",
-    "San Andrés y Providencia",
     "Santander",
     "Sucre",
     "Tolima",
     "Valle del Cauca",
-    "Vaupés",
-    "Vichada",
+    "Cundinamarca",
+    "Bolívar",
+    "Boyacá",
+    "Caldas",
   ],
-  costoEnvioPrioritario: 5900,
+  costoEnvioPrioritario: 4900,
   envioGratisTexto: "Gratis",
 };
 
@@ -124,13 +110,11 @@ export default function FloatingOrderModal({
       nuevosErrores.nombre = "Escribe tu nombre completo";
     }
 
-    const telLimpio = telefono.replace(/\D/g, "");
-    if (!/^\d+$/.test(telLimpio)) {
-      nuevosErrores.telefono = "Escribe solo números en tu teléfono";
-    } else if (telLimpio.length !== 10 || !telLimpio.startsWith("3")) {
-      nuevosErrores.telefono =
-        "Escribe un celular colombiano válido (10 dígitos, ej: 3123456789)";
-    }
+    if (!telefono) {
+  nuevosErrores.telefono = "El teléfono es obligatorio";
+} else if (!/^\d+$/.test(telefono)) {
+  nuevosErrores.telefono = "El teléfono solo debe contener números";
+}
 
     if (!direccion || direccion.length < 5) {
       nuevosErrores.direccion = "Agrega la dirección completa";
