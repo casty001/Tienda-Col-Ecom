@@ -101,6 +101,7 @@ export type PropSchema = {
     | "repeater"
     | "select";
   options?: string[];
+  fields?: PropSchema[]; // 👈 AGREGA ESTA LÍNEA
 };
 
 export type EstiloGrupo =
@@ -418,21 +419,12 @@ function BarraEstrellas({ texto, estilos = {} }: any) {
     </div>
   );
 }
-
+const cloudinaryLoader = ({ src, width }: { src: string; width: number }) =>
+  src.replace("/image/upload/", `/image/upload/f_auto,q_auto,c_limit,w_${width}/`);
 function HeroImagen({ url, alt, estilos = {}, esPrimera = false }: any) {
   if (!url) return null;
-  const usarCloudinary =
-  !esPrimera &&
-  url.startsWith("https://res.cloudinary.com/") &&
-  url.includes("/image/upload/");
-
-
-const imagenOptimizada = usarCloudinary
-  ? url.replace(
-      "/image/upload/",
-"/image/upload/c_limit,w_750/q_60/f_webp/"
-    )
-  : url;
+ const esCloudinary =
+  url.startsWith("https://res.cloudinary.com/") && url.includes("/image/upload/");
 
 
   const wrapperStyle: React.CSSProperties = {
@@ -462,16 +454,15 @@ const imagenOptimizada = usarCloudinary
     <div style={wrapperStyle}>
 
 <Image
-  src={imagenOptimizada}
+  loader={esCloudinary ? cloudinaryLoader : undefined}
+  src={url}
   alt={alt || ""}
   width={1200}
   height={1600}
   sizes="(max-width: 480px) 100vw, 480px"
   className="w-full h-auto"
-  priority={esPrimera}
-  loading={esPrimera ? undefined : "lazy"}
-  fetchPriority={esPrimera ? "high" : undefined}
-  unoptimized={usarCloudinary}
+  loading={esPrimera ? "eager" : "lazy"}
+  fetchPriority={esPrimera ? "high" : "auto"}
 />
 
     </div>
@@ -1226,12 +1217,20 @@ function Resenas({
                 "{r.texto}"
               </p>
 
-              <div className="flex items-center justify-between">
+                            <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span style={{ fontSize: "16px" }}>✅</span>
-                  <span style={{ fontSize: "14px", fontWeight: 700, color: colorTexto }}>
-                    {r.nombre || "Cliente verificado"}
-                  </span>
+                  {r.imagen ? (
+                    <img 
+                      src={r.imagen} 
+                      alt={r.nombre || "Cliente"} 
+                      style={{ width: 28, height: 28, borderRadius: "50%", objectFit: "cover" }} 
+                    />
+                  ) : (
+                    <span style={{ fontSize: "16px" }}>✅</span>
+                  )}
+<span style={{ fontSize: "14px", fontWeight: 700, color: colorTexto }}>
+  {r.nombre?.trim() ? r.nombre : "Cliente verificado"}
+</span>
                 </div>
 
                 <div style={{ display: "flex", gap: "2px" }}>
@@ -1249,6 +1248,177 @@ function Resenas({
     </section>
   );
 }
+
+function ResenasV2({
+  titulo,
+  subtitulo,
+  promedio,
+  totalResenas,
+  items,
+  tema,
+  colorEstrellas: colorEstrellasProp,
+  estilos = {},
+}: any) {
+  const listaItems = Array.isArray(items) ? items : [];
+  
+  // Calculamos la distribución
+  const distribucion = [0, 0, 0, 0, 0]; 
+  listaItems.forEach((r: any) => {
+    const punt = Math.min(5, Math.max(1, Number(r.estrellas || 5)));
+    distribucion[5 - punt] += 1;
+  });
+
+  // 1. LECTURA DE ESTILOS (Todo conectado)
+  const fondoSeccion = estilos.colorFondo || "#ffffff";
+  const esClaro = isColorClaro(fondoSeccion);
+  
+  // Si el admin elige un color de texto, lo usamos. Si no, se auto-ajusta al fondo.
+const colorTextoPrincipal = estilos.colorTexto || (esClaro ? "#121212" : "#ffffff");
+const colorTextoSuave =
+  estilos.colorTexto || (esClaro ? "#6b7280" : "rgba(255,255,255,0.7)");
+  
+  // El color de las estrellas usa el primario del tema o el morado por defecto
+const colorEstrellas = colorEstrellasProp || tema?.colorPrimario || "#c084fc";
+
+  // Tamaño de fuente base
+  const fontBase = estilos.tamanoFuente || 16;
+  const pesoFuente = estilos.pesoFuente === "bold" ? 700 : estilos.pesoFuente === "black" ? 900 : 400;
+
+  // Configuración tipográfica (Cursiva, mayúsculas, interlineado)
+  const estilosTipografia: React.CSSProperties = {
+    fontStyle: estilos.cursiva ? "italic" : undefined,
+    textTransform: estilos.mayusculas ? "uppercase" : undefined,
+    lineHeight: estilos.interlineado ?? 1.5,
+    letterSpacing: estilos.espaciadoLetras ? `${estilos.espaciadoLetras}px` : undefined,
+  };
+
+  // Alineación (Izquierda, Centro, Derecha)
+  const textAlign = estilos.alineacion === "centro" ? "center" : estilos.alineacion === "der" ? "right" : "left";
+  const flexAlign = estilos.alineacion === "centro" ? "center" : estilos.alineacion === "der" ? "flex-end" : "flex-start";
+
+  // 2. ESTILO DEL CONTENEDOR GLOBAL (Aplica márgenes, paddings, bordes y ancho)
+  const sectionStyle: React.CSSProperties = {
+    ...aplicarTipografia(estilos),
+    backgroundColor: fondoSeccion,
+    paddingTop: estilos.paddingArriba ? `${estilos.paddingArriba}px` : "32px",
+    paddingBottom: estilos.paddingAbajo ? `${estilos.paddingAbajo}px` : "32px",
+    paddingLeft: estilos.paddingLados ? `${estilos.paddingLados}px` : "16px",
+    paddingRight: estilos.paddingLados ? `${estilos.paddingLados}px` : "16px",
+    marginTop: estilos.marginArriba ? `${estilos.marginArriba}px` : undefined,
+    marginBottom: estilos.marginAbajo ? `${estilos.marginAbajo}px` : undefined,
+    borderRadius: estilos.radioEsquinas ? `${estilos.radioEsquinas}px` : undefined,
+    opacity: estilos.opacidad !== undefined && estilos.opacidad < 100 ? estilos.opacidad / 100 : undefined,
+    border: estilos.mostrarBorde && estilos.grosorBorde ? `${estilos.grosorBorde}px solid ${estilos.colorBorde || "#e5e7eb"}` : undefined,
+    textAlign: textAlign,
+    maxWidth: estilos.ancho === "ajustar" && estilos.anchoMax ? `${estilos.anchoMax}px` : undefined,
+    marginLeft: estilos.ancho === "ajustar" ? "auto" : undefined,
+    marginRight: estilos.ancho === "ajustar" ? "auto" : undefined,
+  };
+
+  return (
+    <section style={sectionStyle}>
+      {/* 1. TARJETA DE RESUMEN */}
+      <div style={{ 
+        border: `1px solid ${esClaro ? "#e5e7eb" : "rgba(255,255,255,0.1)"}`, 
+        borderRadius: "16px", 
+        padding: "24px", 
+        backgroundColor: esClaro ? "#ffffff" : "rgba(255,255,255,0.05)", 
+        marginBottom: "32px", 
+        boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.05)",
+        textAlign: textAlign
+      }}>
+        <h2 style={{ fontSize: `${fontBase * 1.25}px`, fontWeight: pesoFuente, color: estilos.colorTexto || colorEstrellas, marginBottom: "16px", ...estilosTipografia }}>
+          {titulo || "Opiniones y Resultados Reales"}
+        </h2>
+
+        <div style={{ display: "flex", alignItems: "center", justifyContent: flexAlign, gap: "12px", marginBottom: "8px" }}>
+          <div style={{ display: "flex", color: colorEstrellas, fontSize: "24px" }}>
+            {[1, 2, 3, 4, 5].map((s) => <span key={s}>★</span>)}
+          </div>
+          <span style={{ fontSize: "24px", fontWeight: 700, color: colorEstrellas }}>
+            {promedio || 4.9} de 5
+          </span>
+        </div>
+        
+        <p style={{ fontSize: `${fontBase * 0.85}px`, color: colorTextoSuave, marginBottom: "24px", ...estilosTipografia }}>
+          {subtitulo || `Basado en ${totalResenas || 48} clientes verificados`}
+        </p>
+
+        {/* Barras de progreso */}
+        <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "24px" }}>
+          {[5, 4, 3, 2, 1].map((estrella, index) => {
+            const cantidad = distribucion[index] || 0;
+const porcentaje =
+  listaItems.length > 0 ? (cantidad / listaItems.length) * 100 : 0;
+            return (
+              <div key={estrella} style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                <div style={{ display: "flex", color: colorEstrellas, fontSize: "12px", width: "80px" }}>
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <span key={s} style={{ opacity: s <= estrella ? 1 : 0.3 }}>★</span>
+                  ))}
+                </div>
+                <div style={{ flex: 1, height: "8px", backgroundColor: `${colorEstrellas}20`, borderRadius: "4px", overflow: "hidden" }}>
+                  <div style={{ width: `${porcentaje}%`, height: "100%", backgroundColor: colorEstrellas }} />
+                </div>
+                <span style={{ fontSize: "14px", fontWeight: 700, color: colorEstrellas, width: "20px", textAlign: "right" }}>
+                  {cantidad}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 2. LISTA DE RESEÑAS */}
+      <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+        {listaItems.map((r: any, i: number) => (
+          <div key={i} style={{ 
+            border: `1px solid ${esClaro ? "#e5e7eb" : "rgba(255,255,255,0.1)"}`, 
+            borderRadius: "16px", 
+            padding: "20px", 
+            backgroundColor: esClaro ? "#ffffff" : "rgba(255,255,255,0.05)",
+            textAlign: "left" // Forzamos a la izquierda para que la tarjeta se lea bien
+          }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                {r.imagen ? (
+                  <img 
+                    src={r.imagen} 
+                    alt={r.nombre || "Cliente"} 
+                    style={{ width: 36, height: 36, borderRadius: "50%", objectFit: "cover", border: `2px solid ${colorEstrellas}` }} 
+                  />
+                ) : (
+                  <span style={{ fontSize: "20px", color: colorEstrellas }}>✅</span>
+                )}
+                <div style={{ display: "flex", flexDirection: "column" }}>
+<span style={{ fontWeight: 700, color: colorTextoPrincipal, fontSize: "14px" }}>
+  {r.nombre?.trim() ? r.nombre : "Cliente verificado"}
+</span>
+                  <div style={{ display: "flex", color: colorEstrellas, fontSize: "14px" }}>
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <span key={s} style={{ opacity: s <= (r.estrellas || 5) ? 1 : 0.3 }}>★</span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <span style={{ fontSize: "12px", color: colorTextoSuave }}>{r.fecha || "Hace poco"}</span>
+            </div>
+            
+            <h3 style={{ fontSize: `${fontBase}px`, fontWeight: 700, color: colorTextoPrincipal, marginBottom: "8px", ...estilosTipografia }}>
+              {r.titulo || "Excelente producto"}
+            </h3>
+            
+            <p style={{ fontSize: `${fontBase * 0.9}px`, color: colorTextoPrincipal, opacity: 0.9, ...estilosTipografia }}>
+              {r.texto}
+            </p>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+
 function BeneficiosNumerados({
   badge,
   titulo,
@@ -1924,6 +2094,8 @@ function VideosTestimonios({
     </section>
   );
 }
+
+
 // ═══════════════════════════════════════════════════════════════
 // REGISTRY — fuente única de verdad
 // ═══════════════════════════════════════════════════════════════
@@ -2119,6 +2291,49 @@ export const BLOQUES: Record<string, BloqueDef> = {
     Render: PruebaSocial,
   },
 
+  resenas_v2: {
+    nombre: "Reseñas Modelo 2",
+    icono: "🌟",
+    max: 1,
+    defaults: {
+      titulo: "Opiniones y Resultados Reales",
+      subtitulo: "Basado en 48 clientes verificados",
+      promedio: 4.9,
+      totalResenas: 48,
+      items: [
+        {
+          estrellas: 5,
+          titulo: "Increíble efecto tensor",
+          texto: "Había intentado usar contornos de ojos carísimos pero las bolsas seguían ahí...",
+          fecha: "Hace 3 días",
+        },
+      ],
+    },
+    schema: [
+      { key: "titulo", label: "Título de la sección", tipo: "text" },
+      { key: "subtitulo", label: "Subtítulo", tipo: "text" },
+      { key: "colorEstrellas", label: "Color de las estrellas", tipo: "color" },
+      { key: "promedio", label: "Promedio de estrellas (ej: 4.9)", tipo: "number" },
+      { key: "totalResenas", label: "Total de clientes (ej: 48)", tipo: "number" },
+      
+      { 
+        key: "items", 
+        label: "Reseñas", 
+        tipo: "repeater",
+        fields: [
+          { key: "estrellas", label: "Estrellas (1 al 5)", tipo: "number" },
+          { key: "titulo", label: "Título de la reseña", tipo: "text" },
+          { key: "texto", label: "Texto de la reseña", tipo: "textarea" },
+          { key: "fecha", label: "Fecha (ej: Hace 3 días)", tipo: "text" },
+          { key: "nombre", label: "Nombre del cliente", tipo: "text" },  // 👈 DEBE ESTAR AQUÍ
+          { key: "imagen", label: "Foto de perfil", tipo: "imagen" },    // 👈 DEBE ESTAR AQUÍ
+        ]
+      },
+    ],
+    aplicaEstilos: ["tipografia", "apariencia", "bordes", "relleno", "margen", "alineacion"],
+    Render: ResenasV2,
+  },
+
  faqs: {
   nombre: "Preguntas frecuentes",
   icono: "❓",
@@ -2167,13 +2382,7 @@ export const BLOQUES: Record<string, BloqueDef> = {
     { key: "colorRespuesta", label: "🎨 Color de la respuesta", tipo: "color" },
     { key: "items", label: "Preguntas", tipo: "repeater" },
   ],
-  aplicaEstilos: [
-    "tipografia",
-    "apariencia",
-    "bordes",
-    "relleno",
-    "margen",
-  ],
+ aplicaEstilos: ["tipografia", "apariencia", "bordes", "relleno", "margen", "alineacion"], 
   Render: Faqs,
 },
 
@@ -2478,7 +2687,7 @@ export const TIPOS_SECCION: Record<TipoSeccion, SeccionDef> = {
     tipo: "testimonios",
     nombre: "Testimonios",
     icono: "⭐",
-    bloquesPermitidos: ["prueba_social", "resenas", "videos_testimonios"], // 👈 AÑADIR videos_testimonios
+    bloquesPermitidos: ["prueba_social", "resenas", "resenas_v2","videos_testimonios"], 
     fija: false,
     color: "#8b5cf6",
   },

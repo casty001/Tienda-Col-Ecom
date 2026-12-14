@@ -422,7 +422,7 @@ export default function FloatingOrderModal({
                   errores.departamento ? "border-red-500" : "border-gray-300"
                 }`}
               >
-                <option value="">Selecciona una provincia</option>
+                <option value="">Selecciona un Departamento</option>
                 {datosPais.regiones.map((region) => (
                   <option key={region} value={region}>
                     {region}

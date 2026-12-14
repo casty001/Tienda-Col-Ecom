@@ -96,7 +96,7 @@ export default function RootLayout({
                 x.parentNode.insertBefore(s,x);
               };
 
-              ttq.load('DAUK9G3C77U88MSODQM0');
+              ttq.load('DCELTG3C77UFCIMTSNBG');
 
               function guardarTtclid() {
                 var params = new URLSearchParams(w.location.search);

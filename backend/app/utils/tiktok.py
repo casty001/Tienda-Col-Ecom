@@ -26,8 +26,8 @@ def enviar_place_order(pedido: dict, request_meta: dict = None):
     telefono = str(pedido.get("telefono", ""))
     telefono = ''.join(filter(str.isdigit, telefono))
     telefono = telefono.lstrip("0")
-    if not telefono.startswith("593"):
-        telefono = f"593{telefono}"
+    if not telefono.startswith("57"):
+        telefono = f"57{telefono}"
     telefono_e164 = f"+{telefono}"
 
     payload = {
@@ -63,7 +63,7 @@ def enviar_place_order(pedido: dict, request_meta: dict = None):
                     }
                 ],
                 "value": float(pedido.get("precio") or 0),
-                "currency": "USD",
+                "currency": "COP",
             }
             }
         ]

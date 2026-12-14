@@ -221,7 +221,7 @@ const REPEATER_CAMPOS: Record<
   {
     key: string;
     label: string;
-    tipo: "text" | "textarea" | "number" | "toggle" | "subrepeater"|"video";
+    tipo: "text" | "textarea" | "number" | "toggle" | "subrepeater" | "video" | "imagen";
     subKey?: string;
     labelItem?: string;
   }[]
@@ -236,6 +236,7 @@ const REPEATER_CAMPOS: Record<
   ],
   resenas: [
     { key: "nombre", label: "Nombre del cliente", tipo: "text" },
+    { key: "imagen", label: "Foto de perfil (opcional)", tipo: "imagen" }, // 👈 NUEVO
     { key: "estrellas", label: "Estrellas (1-5)", tipo: "number" },
     { key: "texto", label: "Texto de la reseña", tipo: "textarea" },
   ],
@@ -251,6 +252,8 @@ const REPEATER_CAMPOS: Record<
     { key: "titulo", label: "Título de la reseña", tipo: "text" },
     { key: "texto", label: "Texto de la reseña", tipo: "textarea" },
     { key: "fecha", label: "Fecha (ej: Hace 3 días)", tipo: "text" },
+    { key: "nombre", label: "Nombre del cliente", tipo: "text" }, // 👈 NUEVO
+    { key: "imagen", label: "Foto de perfil (opcional)", tipo: "imagen" }, // 👈 NUEVO
   ],
   selector_unidades: [
     { key: "titulo", label: "Título", tipo: "text" },
@@ -381,7 +384,7 @@ function EditorRepeater({
   campos: {
     key: string;
     label: string;
-    tipo: "text" | "textarea" | "number" | "toggle" | "subrepeater"| "video"; // 👈 AÑADIR 
+    tipo: "text" | "textarea" | "number" | "toggle" | "subrepeater" | "video" | "imagen"; // 👈 AGREGA "imagen" AQUÍ
     subKey?: string;
     labelItem?: string;
   }[];
@@ -401,7 +404,16 @@ function EditorRepeater({
   function agregarItem() {
     const vacio: any = {};
     campos.forEach((c) => {
-      vacio[c.key] = c.tipo === "number" ? 5 : "";
+      vacio[c.key] =
+        c.key === "estrellas"
+          ? 5
+          : c.tipo === "number"
+            ? 0
+            : c.tipo === "toggle"
+              ? false
+              : c.tipo === "subrepeater"
+                ? []
+                : "";
     });
     onChange([...lista, vacio]);
   }
@@ -476,7 +488,12 @@ function EditorRepeater({
                   labelItem={c.labelItem || "Elemento"}
                   onChange={(nuevos) => actualizarItem(i, c.key, nuevos)}
                 />
-              ) : c.tipo === "video" ? (   // 👈 NUEVO: Agregamos el caso "video"
+              ) : c.tipo === "imagen" ? ( // 👈 AGREGA ESTE BLOQUE AQUÍ
+                <InputImagen
+                  value={item[c.key] || ""}
+                  onChange={(url) => actualizarItem(i, c.key, url)}
+                />
+              ) : c.tipo === "video" ? ( 
                 <InputVideo
                   value={item[c.key] || ""}
                   onChange={(url) => actualizarItem(i, c.key, url)}
@@ -1141,7 +1158,12 @@ function SeccionSidebar({
     </div>
   );
 }
-
+const SUB_DEFECTO =
+  "Por alta demanda, este pedido se reserva por pocos minutos. Finaliza tu compra antes de que se agote.";
+const IMP_DEFECTO =
+  "⚡IMPORTANTE⚡\n📲Confirmar tu pedido por WPP para poder enviarle\n📍Si prefieres retirar en Servientrega, solicita por WPP";
+const claveDiseno = (p: any) =>
+  p.disenoLanding === "moderno" ? "disenoModerno" : "disenoClasico";
 // ═══════════════════════════════════════════════════════════════
 // PÁGINA
 // ═══════════════════════════════════════════════════════════════
@@ -1226,10 +1248,11 @@ export default function EditorPage() {
         setPPrecio2Antes(p.precio2?.precioAntes || 0);
         setPTextoOferta1(p.textoOferta1 || "1 Unidad + Regalo");
         setPTextoOferta2(p.textoOferta2 || "2 Unidades + Regalo");
-        setPModalMostrarSub(p.modal?.mostrarSubtitulo ?? true);
-        setPModalSub(p.modal?.subtitulo || "");
-        setPModalMostrarImp(p.modal?.mostrarTextoImportante ?? true);
-        setPModalImp(p.modal?.textoImportante || "");
+        const cfg = p[claveDiseno(p)];
+        setPModalMostrarSub(cfg?.mostrarSubtituloModal ?? true);
+        setPModalSub(cfg?.subtituloModal ?? SUB_DEFECTO);
+        setPModalMostrarImp(cfg?.mostrarTextoImportanteModal ?? true);
+        setPModalImp(cfg?.textoImportanteModal ?? IMP_DEFECTO);
         setPMostrarResenas(p.mostrarResenas ?? true);
       })
       .catch((err) => {
@@ -1340,6 +1363,7 @@ export default function EditorPage() {
   // Dirty
   useEffect(() => {
     if (!producto) return;
+    const cfg = producto[claveDiseno(producto)];
     const cambiosProducto =
       pNombre !== (producto.nombre || "") ||
       pPrecio !== (producto.precio || 0) ||
@@ -1350,10 +1374,10 @@ export default function EditorPage() {
       pPrecio2Antes !== (producto.precio2?.precioAntes || 0) ||
       pTextoOferta1 !== (producto.textoOferta1 || "1 Unidad + Regalo") ||
       pTextoOferta2 !== (producto.textoOferta2 || "2 Unidades + Regalo") ||
-      pModalMostrarSub !== (producto.modal?.mostrarSubtitulo ?? true) ||
-      pModalSub !== (producto.modal?.subtitulo || "") ||
-      pModalMostrarImp !== (producto.modal?.mostrarTextoImportante ?? true) ||
-      pModalImp !== (producto.modal?.textoImportante || "") ||
+      pModalMostrarSub !== (cfg?.mostrarSubtituloModal ?? true) ||
+      pModalSub !== (cfg?.subtituloModal ?? SUB_DEFECTO) ||
+      pModalMostrarImp !== (cfg?.mostrarTextoImportanteModal ?? true) ||
+      pModalImp !== (cfg?.textoImportanteModal ?? IMP_DEFECTO) ||
       pMostrarResenas !== (producto.mostrarResenas ?? true);
 
     setDirty(hayCambios() || cambiosProducto);
@@ -1443,7 +1467,16 @@ export default function EditorPage() {
       mostrarResenas: pMostrarResenas,
       plantilla: structuredClone(plantilla),
     };
-
+    const clave = claveDiseno(producto);
+    Object.assign(datos, {
+      [clave]: {
+        ...producto[clave],
+        mostrarSubtituloModal: pModalMostrarSub,
+        subtituloModal: pModalSub,
+        mostrarTextoImportanteModal: pModalMostrarImp,
+        textoImportanteModal: pModalImp,
+      },
+    });
     setGuardando(true);
 
     try {
@@ -1470,8 +1503,6 @@ export default function EditorPage() {
       setGuardando(false);
     }
   }
-
-  // Drag end
   // Drag end
   function onDragEnd({ active, over }: DragEndEvent) {
     if (!over) return;
@@ -1480,13 +1511,15 @@ export default function EditorPage() {
     const overId = String(over.id);
 
     // 👇 Caso 1: mover SECCIÓN
-    if (activeId.startsWith("seccion-") && overId.startsWith("seccion-")) {
-      const secciones = plantilla.secciones || [];
-      const from = secciones.findIndex((s) => `seccion-${s.id}` === activeId);
-      const to = secciones.findIndex((s) => `seccion-${s.id}` === overId);
-      if (from >= 0 && to >= 0) {
-        moverSeccion(from, to);
-      }
+    if (activeId.startsWith("seccion-")) {
+      const lista = plantilla.secciones || [];
+      const from = lista.findIndex((s) => `seccion-${s.id}` === activeId);
+      const to = lista.findIndex(
+        (s) =>
+          `seccion-${s.id}` === overId ||
+          s.bloques.some((b) => b.id === overId),
+      );
+      if (from >= 0 && to >= 0 && from !== to) moverSeccion(from, to);
       return;
     }
 
@@ -2258,6 +2291,7 @@ export default function EditorPage() {
                             // 👇 Si es repeater, buscar campos por clave específica
                             if (prop.tipo === "repeater") {
                               const campos =
+                                (prop.fields as any) || // 👈 AGREGA "as any" AQUÍ
                                 REPEATER_CAMPOS[
                                   `${bloqueActual!.tipo}_${prop.key}`
                                 ] ||
@@ -2465,7 +2499,9 @@ export default function EditorPage() {
                                 </span>
                                 {e.colorFondo && (
                                   <button
-                                    onClick={() => updEstilo({ colorFondo: null })}
+                                    onClick={() =>
+                                      updEstilo({ colorFondo: null })
+                                    }
                                     className="text-[10px] text-gray-500 hover:text-white underline"
                                   >
                                     quitar
@@ -2475,7 +2511,7 @@ export default function EditorPage() {
                             </label>
 
                             {/* 👇 ESTE ES EL NUEVO INPUT BIEN UBICADO */}
-                            <label className="block space-y-1">
+                            <div className="space-y-1">
                               <span className="text-gray-400 text-xs block">
                                 Color del texto
                               </span>
@@ -2489,10 +2525,21 @@ export default function EditorPage() {
                                   className="h-9 w-14 rounded border border-gray-600 bg-gray-700 cursor-pointer"
                                 />
                                 <span className="text-gray-400 text-xs">
-                                  {e.colorTexto || "#ffffff"}
+                                  {e.colorTexto || "Automático"}
                                 </span>
+                                {e.colorTexto && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updEstilo({ colorTexto: null })
+                                    }
+                                    className="text-[10px] text-gray-500 hover:text-white underline"
+                                  >
+                                    quitar
+                                  </button>
+                                )}
                               </div>
-                            </label>
+                            </div>
 
                             <label className="block space-y-1">
                               <span className="text-gray-400 text-xs block">
